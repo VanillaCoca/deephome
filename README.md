@@ -1,58 +1,28 @@
 # Deephome
 
-**Intent-based home search for Toronto (and Canada).** Most search engines match the words you type. Deephome recovers what you actually *mean*, then ranks listings by the attributes that truly satisfy that intent — and explains every result.
+[Open Deephome](https://deephome.vercel.app) · [中文](./README.zh-CN.md)
 
-<p align="center"><b>English</b> · <a href="./README.zh-CN.md">中文</a></p>
+Search Canadian housing in everyday language, inspect the publisher's evidence, and save properties to your account. The public catalog combines advertised rentals, municipal sales and housing directories. Directory buildings have a distinct status because a building directory does not report vacancies.
 
-> "I want big windows" usually really means **"I want good natural light"** — which is decided by orientation, floor, obstruction and window ratio, *none of which the user typed*. A keyword search matches the phrase "big windows"; Deephome translates **surface words → true intent → queryable attributes**.
+## Try a search
 
-This is a non-profit, open-source tool. No ads, no data resale — just a better way to search.
+- `Two bedrooms under $1,600 in Edmonton` checks published rent and available layouts.
+- `Co-ops near transit in Toronto` matches housing co-ops with a rapid-transit station within one kilometre. Each match names the station and gives its straight-line distance.
+- `Near Queen Elizabeth Park in Vancouver` measures distance to the named location in the municipal parks dataset.
+- `多伦多两房靠近地铁` combines location, a two-bedroom layout and the transit preference.
 
-## The idea, in one example
+Use the status and amenity filters to refine results. Source links, record dates, eligibility, and published price units travel with the property. Email accounts and private saved properties use Supabase Auth and row-level security.
 
-Query: **"big windows / good light"**
+## Development
 
-| | Naive keyword search | Deephome (intent) |
-|---|---|---|
-| Top result | a **north-facing, 3rd-floor** unit whose listing text literally says "big windows" | a **south-facing, 28th-floor** unit with floor-to-ceiling glass |
-| Why | matched the phrase | reconstructed *good light* → ranked by orientation + floor + window ratio |
+Use Node.js 22 or 24. Run `npm ci`, then `npm run dev`. Copy the public URL and publishable key of your Supabase project into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Apply the migrations in `supabase/migrations` and allow your site's `/auth/callback` redirect in Supabase Auth. The search catalog works without service credentials.
 
-The same phrase under a **different** intent ("big windows / great **view**") ranks a high-floor north unit first — because a view depends on floor, not sun. Same words, different intent, opposite ranking. No keyword or pure-vector search does this.
+Run `npm test`, `npm run typecheck`, and `npm run build` before publishing. The original intent-engine experiments and their sample fixtures remain available under the `demo` and `eval` scripts.
 
-## How it works
+## Catalog and search
 
-A layered pipeline whose core asset is an **auditable Intent Knowledge Base** (surface → intent → weighted attributes):
+The production search service is `src/catalog/search.ts`. It translates English and Chinese housing phrases into budget, tenure, layout, feature and location conditions. Preferences such as “ideally with parking” change ranking. Results explain which reported feature or measured distance satisfied the query. Unpublished prices and missing features never satisfy a corresponding price cap or required feature.
 
-- **Layer 1 — Intent understanding.** LLM-pluggable front-end (with a deterministic offline fallback) grounded by the Knowledge Base. Handles novel phrasing, negation, ambiguity, and asks a clarifying question only when intent genuinely forks.
-- **Layer 2 — Intent → attribute planning.** Expands each intent into hard filters + weighted soft signals + text/image concepts + neighborhood signals.
-- **Layer 3 — Hybrid retrieval.** Structured + full-text + AI image + places — because a single intent's evidence is scattered across all four.
-- **Layer 4 — Transparent ranking.** A linear, explainable fusion; every point traces back to an intent and an attribute. (A cross-encoder re-ranker is an optional top-K polish, never a replacement.)
-- **Layer 0 — Enrichment.** Turns raw MLS (remarks + basic fields + photos) into the attributes intents need — orientation, floor, ceiling height, pet policy, and a **photo-derived window ratio** — each with a source and confidence.
+`GET /api/search` accepts `q`, `status`, `city`, `feature`, `minBeds`, `maxPrice`, `sort`, `offset` and `limit`. `GET /api/listing/{id}` returns one current source record. The server-rendered pages and API call the same search function.
 
-Full design and rationale: [`DESIGN.md`](./DESIGN.md).
-
-## Quickstart (offline, no API keys)
-
-```bash
-npm install
-npx tsx demo.ts          # intent search — surface words vs true intent
-npx tsx demo-enrich.ts   # raw MLS → enriched attributes (with provenance)
-npx tsx demo-vision.ts   # window ratio from photos, not wording
-```
-
-Everything runs on bundled sample data with zero keys. Use `npm run build:run` if `tsx` isn't available.
-
-## Real data (Repliers)
-
-Data sources are pluggable (`ListingSource`). There is **no free, redistributable full MLS feed** in Canada — MLS data is licensed by CREA and local boards. Practical paths:
-
-- **Repliers** free *Preview* tier lets you build and validate the whole engine on sample data; real listings need the paid tier **plus** an MLS/brokerage authorization.
-- The photo-based window signal uses Repliers **AI Image Search** (available on the free tier). Swap in one line: `enrich(raw, { vision: new RepliersVisionAdapter({ apiKey }) })`.
-
-## Status & roadmap
-
-Working prototype (algorithm + runnable proof). Next: an evaluation harness (LLM-as-judge) to quantify every change, batched photo scoring, and a learning loop that turns user corrections into Knowledge-Base improvements.
-
-## License
-
-Non-profit and open-source. See `LICENSE` (to be added).
+Install the pinned Python dependencies with `python -m pip install -r scripts/catalog/requirements.txt`, then run `python scripts/catalog/refresh.py` to refresh the property snapshot. Run `python scripts/refresh-places.py` to rebuild the Toronto and Vancouver proximity index. Both write the final snapshot only after validation. The public [data and photography page](https://deephome.vercel.app/sources) links to publishers and licences.

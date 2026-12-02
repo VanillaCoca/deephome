@@ -1,60 +1,71 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { loginUrl } from "@/lib/account-navigation";
 
-// 未配置 Supabase 时整个隐藏 —— 应用照常可用（搜索本来就不需要登录）。
 export function AuthStatus() {
-  const [supabase] = useState(() => createClient());
+  const [client] = useState(createClient);
   const [email, setEmail] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const path = usePathname();
   const router = useRouter();
 
   useEffect(() => {
-    if (!supabase) {
-      setReady(true);
-      return;
+    if (!client) return;
+    const { data } = client.auth.onAuthStateChange((_event, session) => setEmail(session?.user.email ?? null));
+    return () => data.subscription.unsubscribe();
+  }, [client]);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (!panel.current?.contains(event.target as Node)) setOpen(false);
     }
-    supabase.auth.getUser().then(({ data }) => {
-      setEmail(data.user?.email ?? null);
-      setReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      setEmail(session?.user?.email ?? null);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [supabase]);
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
 
-  if (!supabase || !ready) return null;
-
-  if (!email) {
-    return (
-      <Link
-        href="/login"
-        className="rounded-full border border-neutral-200 px-3 py-1.5 text-sm text-neutral-600 transition hover:border-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-      >
-        登录
-      </Link>
-    );
+  async function signOut() {
+    if (!client || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Sign out failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return (
-    <div className="flex items-center gap-2">
-      <span className="max-w-[140px] truncate text-sm text-neutral-500" title={email}>
-        {email}
-      </span>
-      <button
-        type="button"
-        onClick={async () => {
-          await supabase.auth.signOut();
-          router.refresh();
-        }}
-        className="rounded-full border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 transition hover:border-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-      >
-        退出
-      </button>
-    </div>
-  );
+  if (!email) return <Link className="dh-account" href={loginUrl(path || "/")}
+    onClick={event => { event.preventDefault(); router.push(loginUrl(location.pathname + location.search + location.hash)); }}>Sign in</Link>;
+
+  return <div ref={panel} style={{ position: "relative" }}>
+    <button className="dh-account" type="button" ref={trigger} aria-expanded={open}
+      onClick={() => setOpen(value => !value)}>My account</button>
+    {open && <div className="absolute right-0 top-full z-50 mt-2 grid w-60 gap-3 rounded-2xl border border-neutral-200 bg-white p-4 text-left text-sm text-neutral-900 shadow-lg">
+      <span className="truncate font-medium" title={email}>{email}</span>
+      <Link href="/saved" onClick={() => setOpen(false)}>Saved homes</Link>
+      <button type="button" className="text-left" disabled={busy} onClick={signOut}>{busy ? "Signing out…" : "Sign out"}</button>
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+    </div>}
+  </div>;
 }

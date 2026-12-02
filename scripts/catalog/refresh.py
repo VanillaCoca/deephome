@@ -1,0 +1,112 @@
+"""Rebuild the committed source snapshot atomically. No API keys are needed."""
+import argparse
+import json
+import os
+import sys
+import tempfile
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from directory import toronto, vancouver
+from offers import edmonton, montreal, nova_scotia, saskatoon, winnipeg
+from validate import validate
+
+ROOT = Path(__file__).resolve().parents[2]
+TARGET = ROOT / "src/catalog/properties.json"
+CHECKED_AT = datetime.now(timezone.utc).date().isoformat()
+http = requests.Session()
+http.headers["User-Agent"] = "DeepHome/1.0 (+https://github.com/VanillaCoca/deephome)"
+http.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1, status_forcelist=[429, 502, 503, 504])))
+
+
+def get(url):
+    response = http.get(url, timeout=(15, 60))
+    response.raise_for_status()
+    return response
+
+
+def finish(rows):
+    seen = set()
+    credits = json.loads((ROOT / "src/catalog/photo-credits.json").read_text(encoding="utf-8"))
+    photos = {credit["propertyId"]: credit["imageUrl"] for credit in credits}
+    for r in rows:
+        if r["id"] in seen or not r["address"] or not r["sourceUrl"].startswith("https://"):
+            raise ValueError(f"Invalid source record: {r['id']}")
+        seen.add(r["id"])
+        r.setdefault("status", "housing-directory")
+        for key in ["price", "pricePeriod", "latitude", "longitude", "imageUrl"]:
+            r.setdefault(key, None)
+        # Invalid or absent coordinates never get replaced with a city centre.
+        lat, lon = r["latitude"], r["longitude"]
+        if not (lat is not None and lon is not None and 41 <= lat <= 84 and -141 <= lon <= -52):
+            r["latitude"] = r["longitude"] = None
+        else:
+            r["latitude"], r["longitude"] = round(lat, 6), round(lon, 6)
+        if r["price"] is not None and r["price"] <= 0:
+            raise ValueError(f"Non-positive price on {r['id']}")
+        r.setdefault("updatedAt", CHECKED_AT)
+        if r["status"] != "housing-directory":
+            # A failing upstream cannot keep an old vacancy on the live website indefinitely.
+            days = 5 if r["status"] == "for-rent" else 10
+            expires = datetime.fromisoformat(r["updatedAt"]).replace(tzinfo=timezone.utc) + timedelta(days=days)
+            if "expiresAt" in r:
+                expires = min(expires, datetime.fromisoformat(r["expiresAt"]))
+            r["expiresAt"] = expires.isoformat().replace("+00:00", "Z")
+        r["imageUrl"] = photos.get(r["id"])
+        r["features"] = list(dict.fromkeys(r["features"]))
+    return sorted(rows, key=lambda r: (r["status"] == "housing-directory", r["city"], r["title"], r["id"]))
+
+
+def run(keep_last_good=False):
+    rows = []
+    failures = []
+    previous = json.loads(TARGET.read_text(encoding="utf-8")) if keep_last_good and TARGET.exists() else []
+    sources = {edmonton: "HomeEd", montreal: "Office municipal d’habitation de Montréal",
+               nova_scotia: "The Housing Trust of Nova Scotia", saskatoon: "City of Saskatoon", winnipeg: "City of Winnipeg",
+               toronto: "City of Toronto", vancouver: "City of Vancouver"}
+    for importer, source_name in sources.items():
+        try:
+            records = list(importer(get))
+            if importer in [vancouver, toronto] and len(records) < 100:
+                raise ValueError(f"Incomplete city directory: {importer.__name__}")
+        except Exception as error:
+            if not keep_last_good:
+                raise
+            records = [r for r in previous if r["source"] == source_name
+                       and (importer != vancouver or r["status"] == "housing-directory")]
+            failures.append(source_name)
+            print(f"::warning::Keeping last verified {source_name} snapshot: {type(error).__name__}", file=sys.stderr)
+        print(f"{importer.__name__}: {len(records)}", file=sys.stderr, flush=True)
+        rows.extend(records)
+    if len(failures) == len(sources):
+        raise RuntimeError("All upstream sources failed. Existing file retained.")
+    # Time-box manually checked offers when the publisher has no open feed.
+    for entry in json.loads((Path(__file__).with_name("verified-offers.json")).read_text(encoding="utf8")):
+        review = date.fromisoformat(entry.pop("reviewBy")) + timedelta(days=1)
+        if entry["updatedAt"] <= CHECKED_AT < review.isoformat():
+            entry["expiresAt"] = review.isoformat() + "T00:00:00+00:00"
+            rows.append(entry)
+    rows = finish(rows)
+    rows = [r for r in rows if not r.get("expiresAt") or datetime.fromisoformat(r["expiresAt"]) > datetime.now(timezone.utc)]
+    validate(rows, ROOT)
+    with tempfile.NamedTemporaryFile(mode="w", dir=TARGET.parent, prefix="catalog-", suffix=".tmp",
+                                     delete=False, encoding="utf-8", newline="\n") as f:
+        # One record per line keeps future source updates easy to review.
+        f.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n]\n")
+        tmp = Path(f.name)
+    tmp.replace(TARGET)
+    print(dict(Counter(r["status"] for r in rows)))
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"degraded={'true' if failures else 'false'}", file=output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--keep-last-good", action="store_true", help="Retain a failed source's last verified data until its existing expiry.")
+    run(parser.parse_args().keep_last_good)

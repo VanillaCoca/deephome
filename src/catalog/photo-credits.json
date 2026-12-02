@@ -1,0 +1,56 @@
+[
+  {
+    "propertyId": "tor-a0dbac8c8a558f",
+    "file": "60 Richmond Street East.jpg",
+    "creator": "John Steven Fernandez from Toronto, Canada",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:60_Richmond_Street_East.jpg",
+    "imageUrl": "/properties/tor-a0dbac8c8a558f.webp"
+  },
+  {
+    "propertyId": "van-697",
+    "file": "Dominion Hotel Vancouver.jpg",
+    "creator": "Canadian2006",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dominion_Hotel_Vancouver.jpg",
+    "imageUrl": "/properties/van-697.webp"
+  },
+  {
+    "propertyId": "van-272",
+    "file": "Hotel Europe 01.jpg",
+    "creator": "Xicotencatl",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hotel_Europe_01.jpg",
+    "imageUrl": "/properties/van-272.webp"
+  },
+  {
+    "propertyId": "van-465",
+    "file": "Hotel Pennsylvania at Hastings & Carrall St.jpg",
+    "creator": "Takipoint123",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hotel_Pennsylvania_at_Hastings_%26_Carrall_St.jpg",
+    "imageUrl": "/properties/van-465.webp"
+  },
+  {
+    "propertyId": "van-726",
+    "file": "May Wah Hotel, 28 May 2024.jpg",
+    "creator": "李月文",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:May_Wah_Hotel,_28_May_2024.jpg",
+    "imageUrl": "/properties/van-726.webp"
+  },
+  {
+    "propertyId": "van-373",
+    "file": "Washington Hotel Vancouver.jpg",
+    "creator": "Canadian2006",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Washington_Hotel_Vancouver.jpg",
+    "imageUrl": "/properties/van-373.webp"
+  }
+]

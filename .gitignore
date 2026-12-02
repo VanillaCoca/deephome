@@ -3,6 +3,8 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+__pycache__/
+*.pyc
 
 # 环境变量：绝不入库（本仓库是公开的）
 .env
@@ -10,3 +12,5 @@ next-env.d.ts
 .env.*.local
 .env.development
 .env.production
+.vercel
+.env*

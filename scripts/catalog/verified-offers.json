@@ -1,0 +1,99 @@
+[
+  {
+    "address": "124 Dunlevy Ave",
+    "city": "Vancouver",
+    "province": "BC",
+    "neighbourhood": null,
+    "kind": "Apartment",
+    "status": "for-rent",
+    "pricePeriod": "month",
+    "latitude": 49.283749,
+    "longitude": -123.094824,
+    "source": "City of Vancouver",
+    "sourceUrl": "https://vancouver.ca/people-programs/finding-rental-housing.aspx",
+    "updatedAt": "2026-12-02",
+    "reviewBy": "2026-12-16",
+    "id": "van-roddan-0br",
+    "title": "Roddan Lodge · Studio",
+    "price": 1350,
+    "priceQualifier": "from",
+    "bedrooms": [
+      0
+    ],
+    "description": "The City advertises this 312 sq. ft. east-facing studio from $1,350 per month. The studio has shared laundry. Household income and occupancy criteria apply.",
+    "features": [
+      "East-facing",
+      "Shared laundry",
+      "Elevator",
+      "Air conditioning",
+      "Rooftop gardens",
+      "Bike storage",
+      "No pets",
+      "Lower-end market rental"
+    ]
+  },
+  {
+    "address": "124 Dunlevy Ave",
+    "city": "Vancouver",
+    "province": "BC",
+    "neighbourhood": null,
+    "kind": "Apartment",
+    "status": "for-rent",
+    "pricePeriod": "month",
+    "latitude": 49.283749,
+    "longitude": -123.094824,
+    "source": "City of Vancouver",
+    "sourceUrl": "https://vancouver.ca/people-programs/finding-rental-housing.aspx",
+    "updatedAt": "2026-12-02",
+    "reviewBy": "2026-12-16",
+    "id": "van-roddan-1br",
+    "title": "Roddan Lodge · One-bedroom suite",
+    "price": 1550,
+    "priceQualifier": "from",
+    "bedrooms": [
+      1
+    ],
+    "description": "The City advertises this 516 sq. ft. west-facing suite from $1,550 per month. Rent is subject to eligibility and occupancy requirements.",
+    "features": [
+      "West-facing",
+      "In-suite laundry",
+      "Storage",
+      "Air conditioning",
+      "Rooftop gardens",
+      "Bike storage",
+      "No pets",
+      "Lower-end market rental"
+    ]
+  },
+  {
+    "address": "124 Dunlevy Ave",
+    "city": "Vancouver",
+    "province": "BC",
+    "neighbourhood": null,
+    "kind": "Apartment",
+    "status": "for-rent",
+    "pricePeriod": "month",
+    "latitude": 49.283749,
+    "longitude": -123.094824,
+    "source": "City of Vancouver",
+    "sourceUrl": "https://vancouver.ca/people-programs/finding-rental-housing.aspx",
+    "updatedAt": "2026-12-02",
+    "reviewBy": "2026-12-16",
+    "id": "van-roddan-2br",
+    "title": "Roddan Lodge · Two-bedroom suite",
+    "price": 2000,
+    "bedrooms": [
+      2
+    ],
+    "description": "The City advertises this 694 sq. ft. two-bedroom suite for $2,000 per month. Income and occupancy requirements apply.",
+    "features": [
+      "In-suite laundry",
+      "Storage",
+      "Air conditioning",
+      "Rooftop gardens",
+      "Bike storage",
+      "No pets",
+      "Lower-end market rental"
+    ]
+  }
+]

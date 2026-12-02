@@ -1,0 +1,23 @@
+.page { min-height: 100svh; background: #fff; color: #22262c; }
+.header { max-width: 1440px; min-height: 78px; padding: 16px clamp(20px, 5vw, 76px); margin: auto; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e9e7e6; }
+.back { display: inline-flex; align-items: center; gap: 8px; color: #45494d; font-size: 14px; font-weight: 600; }
+.card { padding: 0 24px 64px; margin: clamp(52px,10vh,110px) auto 0; max-width: 460px; }
+.mark { color: #bd344e; background: #fff0f2; border-radius: 16px; width: 52px; height: 52px; display: grid; place-items: center; margin-bottom: 22px; }
+.card h1 { font-size: clamp(34px,4vw,43px); letter-spacing: -.055em; font-weight: 650; line-height: 1.12; margin: 0; }
+.intro { font-size: 16px; line-height: 1.55; margin: 12px 0 25px; color: #565a60; }
+.form { display: grid; gap: 7px; }
+.form label { font-size: 14px; font-weight: 650; margin-top: 11px; }
+.form input { width: 100%; padding: 12px 14px; height: 48px; border: 1px solid #b5b7ba; background: #fff; border-radius: 10px; font-size: 16px; color: #22262c; }
+.form input:focus-visible, .card button:focus-visible, .header a:focus-visible { outline: 3px solid #b8334b; outline-offset: 2px; }
+.password { position: relative; }
+.password input { padding-right: 50px; }
+.password button { position: absolute; top: 0; right: 0; width: 46px; height: 48px; display: grid; place-items: center; color: #565a60; }
+.form small { color: #61656a; font-size: 13px; }
+.forgot { justify-self: end; padding: 5px 0; color: #45494d; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.error { padding: 10px 13px; margin: 8px 0; border-radius: 9px; background: #fff0f2; color: #8f2031; font-size: 14px; }
+.submit { background: #bd344e; color: #fff; border-radius: 12px; padding: 13px; font-size: 16px; font-weight: 650; margin-top: 15px; min-height: 48px; }
+.submit:hover { background: #a72d44; }
+.submit:disabled { opacity: .7; }
+.footer { margin-top: 26px; font-size: 14px; color: #565a60; }
+.switch { color: #22262c; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+@media(max-width: 480px) { .header { min-height: 66px; } .back { font-size: 13px; } }

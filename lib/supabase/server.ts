@@ -4,9 +4,9 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, hasSupabase } from "./env";
 
 // 服务端客户端（RSC / Route Handler）。Server Component 不能写 cookie，
 // 所以 setAll 用 try/catch 兜住 —— 会话刷新由 middleware 负责。
-export function createClient() {
+export async function createClient() {
   if (!hasSupabase) return null;
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
     cookies: {
