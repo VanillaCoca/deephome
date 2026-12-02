@@ -1,6 +1,6 @@
 # Deephome
 
-[Open Deephome](https://deephome.vercel.app) · [中文](./README.zh-CN.md)
+[Open Deephome](https://app.deephome.ca) · [中文](./README.zh-CN.md)
 
 Search Canadian housing in everyday language, inspect the publisher's evidence, and save properties to your account. The public catalog combines advertised rentals, municipal sales and housing directories. Directory buildings have a distinct status because a building directory does not report vacancies.
 
@@ -25,4 +25,4 @@ The production search service is `src/catalog/search.ts`. It translates English 
 
 `GET /api/search` accepts `q`, `status`, `city`, `feature`, `minBeds`, `maxPrice`, `sort`, `offset` and `limit`. `GET /api/listing/{id}` returns one current source record. The server-rendered pages and API call the same search function.
 
-Install the pinned Python dependencies with `python -m pip install -r scripts/catalog/requirements.txt`, then run `python scripts/catalog/refresh.py` to refresh the property snapshot. Run `python scripts/refresh-places.py` to rebuild the Toronto and Vancouver proximity index. Both write the final snapshot only after validation. The public [data and photography page](https://deephome.vercel.app/sources) links to publishers and licences.
+Install the pinned Python dependencies with `python -m pip install -r scripts/catalog/requirements.txt`, then run `python scripts/catalog/refresh.py` to refresh the property snapshot. Run `python scripts/refresh-places.py` to rebuild the Toronto and Vancouver proximity index. Both write the final snapshot only after validation. The public [data and photography page](https://app.deephome.ca/sources) links to publishers and licences.

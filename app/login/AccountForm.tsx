@@ -21,7 +21,7 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
   const [sent, setSent] = useState(false);
   const [resent, setResent] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
-  const [error, setError] = useState(failedLink ? "This confirmation link has expired. Sign in or request a new confirmation email." : "");
+  const [error, setError] = useState(failedLink ? "This link could not start a session in this browser. If you confirmed your email, sign in here. You can request a new link if needed." : "");
 
   function callbackUrl() {
     const callback = new URL("/auth/callback", location.origin);
