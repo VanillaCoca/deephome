@@ -1,8 +1,10 @@
 import json
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from offers import HOMEED, NS_TRUST, edmonton, nova_scotia
+from refresh import HOUSING_TRUST, independently_checked, ns_recheck_due
 
 
 def responses(pages):
@@ -12,6 +14,18 @@ def responses(pages):
 
 
 class AdvertisedTermsTests(unittest.TestCase):
+    def test_hosted_refresh_never_renews_independently_checked_offers(self):
+        now = datetime(2026, 12, 6, tzinfo=timezone.utc)
+        current = {"source": HOUSING_TRUST, "updatedAt": "2026-12-02", "expiresAt": "2026-12-07T00:00:00Z"}
+        old = {**current, "expiresAt": "2026-12-06T00:00:00Z"}
+        self.assertEqual(independently_checked([current, old, {"source": HOUSING_TRUST}], now), [current])
+        self.assertEqual(current["updatedAt"], "2026-12-02")
+        self.assertEqual(current["expiresAt"], "2026-12-07T00:00:00Z")
+        self.assertTrue(ns_recheck_due([current], now))
+        self.assertFalse(ns_recheck_due([current], datetime(2026, 12, 2, tzinfo=timezone.utc)))
+        self.assertTrue(ns_recheck_due([], now))
+        self.assertFalse(ns_recheck_due([], datetime(2026, 12, 7, tzinfo=timezone.utc)))
+
     def test_edmonton_excludes_full_layouts_and_keeps_identity_on_repricing(self):
         url = HOMEED + "mission-glen-townhomes/"
         point = {"url": url, "id": 31, "lat": 53.58, "lng": -113.39}

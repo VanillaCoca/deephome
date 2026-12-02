@@ -25,7 +25,7 @@ jobs:
       - run: python -m pip install -r scripts/catalog/requirements.txt
       - run: python -m unittest discover -s scripts/catalog
       - id: refresh
-        run: python scripts/catalog/refresh.py --keep-last-good
+        run: python scripts/catalog/refresh.py --keep-last-good --independent-ns
       - run: python scripts/catalog/validate.py
       - name: Publish verified catalogue
         env:

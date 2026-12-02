@@ -10,6 +10,8 @@ python scripts/catalog/validate.py
 
 The scheduled GitHub Actions workflow runs daily at 08:27 UTC. It fetches public source records, validates the complete candidate snapshot and replaces the file atomically. A successful source can remove a withdrawn offer immediately. If a provider fails, the scheduled run preserves that source's previous check dates, publishes updates from healthy sources and reports a failed workflow check. A push race leaves the remote branch untouched.
 
+The Housing Trust of Nova Scotia's public availability tables returned an HTTP error from the hosted runner. The workflow carries forward the original check dates and expiries and retries the publisher's normal public listing shortly before expiry. After all verifications expire, the runner checks again on Sundays. A successful recheck restores updated coverage. When access is denied, expired offers are removed and the job summary reports the original verification date and next expiry. The full refresh command above can also verify these offers from a network served by the publisher. Other automatic source errors still fail the workflow.
+
 Every active rental has a maximum five-day lifetime after verification. A sale has a ten-day lifetime. Tenders can expire earlier at the published local closing time. The application applies these UTC cutoffs at read time. Manually checked Vancouver rental advertisements in `verified-offers.json` additionally require a review date. Review the official page before renewing them. Housing-directory records represent buildings and never imply a unit is available.
 
 ## Sources and reuse

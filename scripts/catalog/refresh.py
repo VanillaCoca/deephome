@@ -19,6 +19,7 @@ from validate import validate
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "src/catalog/properties.json"
 CHECKED_AT = datetime.now(timezone.utc).date().isoformat()
+HOUSING_TRUST = "The Housing Trust of Nova Scotia"
 http = requests.Session()
 http.headers["User-Agent"] = "DeepHome/1.0 (+https://github.com/VanillaCoca/deephome)"
 http.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1, status_forcelist=[429, 502, 503, 504])))
@@ -62,28 +63,73 @@ def finish(rows):
     return sorted(rows, key=lambda r: (r["status"] == "housing-directory", r["city"], r["title"], r["id"]))
 
 
-def run(keep_last_good=False):
+def independently_checked(records, now):
+    """A hosted job may carry forward a verified offer but never verify it by copying."""
+    return [r for r in records if r["source"] == HOUSING_TRUST
+            and r.get("updatedAt") and r.get("expiresAt") and datetime.fromisoformat(r["expiresAt"]) > now]
+
+
+def ns_recheck_due(records, now):
+    if not records:
+        return now.weekday() == 6
+    expiry = min(datetime.fromisoformat(r["expiresAt"]) for r in records)
+    return expiry - now <= timedelta(days=1)
+
+
+def report_independent_source(records, denial=None):
+    last = max((r["updatedAt"] for r in records), default="No unexpired verification")
+    expiry = min((r["expiresAt"] for r in records), default="No active offers")
+    report = (f"### Nova Scotia housing trust\n\n"
+              f"{len(records)} independently verified offers retained. Latest check: {last}. "
+              f"Earliest expiry: {expiry}.\n\nThe publisher did not serve the hosted runner. "
+              "To recheck its public availability tables from a network the publisher serves, "
+              "run `python scripts/catalog/refresh.py` and review the resulting snapshot. "
+              "Expired offers are removed automatically.\n")
+    if denial:
+        report += f"\nThe ordinary publisher recheck returned HTTP {denial}.\n"
+    print(report, file=sys.stderr)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(report)
+
+
+def run(keep_last_good=False, independent_ns=False):
     rows = []
     failures = []
-    previous = json.loads(TARGET.read_text(encoding="utf-8")) if keep_last_good and TARGET.exists() else []
+    refreshed = 0
+    previous = json.loads(TARGET.read_text(encoding="utf-8")) if (keep_last_good or independent_ns) and TARGET.exists() else []
     sources = {edmonton: "HomeEd", montreal: "Office municipal d’habitation de Montréal",
-               nova_scotia: "The Housing Trust of Nova Scotia", saskatoon: "City of Saskatoon", winnipeg: "City of Winnipeg",
+               nova_scotia: HOUSING_TRUST, saskatoon: "City of Saskatoon", winnipeg: "City of Winnipeg",
                toronto: "City of Toronto", vancouver: "City of Vancouver"}
+    if independent_ns:
+        now = datetime.now(timezone.utc)
+        retained = independently_checked(previous, now)
+        if not ns_recheck_due(retained, now):
+            del sources[nova_scotia]
+            rows.extend(retained)
+            report_independent_source(retained)
     for importer, source_name in sources.items():
         try:
             records = list(importer(get))
             if importer in [vancouver, toronto] and len(records) < 100:
                 raise ValueError(f"Incomplete city directory: {importer.__name__}")
+            refreshed += 1
         except Exception as error:
+            if independent_ns and importer == nova_scotia and isinstance(error, requests.HTTPError):
+                status = error.response.status_code if error.response is not None else None
+                if status in {401, 403, 406, 429, 451}:
+                    rows.extend(retained)
+                    report_independent_source(retained, status)
+                    continue
             if not keep_last_good:
                 raise
             records = [r for r in previous if r["source"] == source_name
                        and (importer != vancouver or r["status"] == "housing-directory")]
             failures.append(source_name)
-            print(f"::warning::Keeping last verified {source_name} snapshot: {type(error).__name__}", file=sys.stderr)
+            print(f"::warning::Keeping last verified {source_name} snapshot: {type(error).__name__}: {error}", file=sys.stderr)
         print(f"{importer.__name__}: {len(records)}", file=sys.stderr, flush=True)
         rows.extend(records)
-    if len(failures) == len(sources):
+    if refreshed == 0:
         raise RuntimeError("All upstream sources failed. Existing file retained.")
     # Time-box manually checked offers when the publisher has no open feed.
     for entry in json.loads((Path(__file__).with_name("verified-offers.json")).read_text(encoding="utf8")):
@@ -109,4 +155,6 @@ def run(keep_last_good=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep-last-good", action="store_true", help="Retain a failed source's last verified data until its existing expiry.")
-    run(parser.parse_args().keep_last_good)
+    parser.add_argument("--independent-ns", action="store_true", help="Carry forward only unexpired Nova Scotia offers previously verified from a network served by the publisher.")
+    args = parser.parse_args()
+    run(args.keep_last_good, args.independent_ns)
