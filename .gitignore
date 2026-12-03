@@ -4,6 +4,8 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 __pycache__/
+supabase/.temp/
+supabase/.temp/
 *.pyc
 
 # 环境变量：绝不入库（本仓库是公开的）

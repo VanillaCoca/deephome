@@ -11,11 +11,15 @@ Search Canadian housing in everyday language, inspect the publisher's evidence, 
 - `Near Queen Elizabeth Park in Vancouver` measures distance to the named location in the municipal parks dataset.
 - `多伦多两房靠近地铁` combines location, a two-bedroom layout and the transit preference.
 
-Use the status and amenity filters to refine results. Source links, record dates, eligibility, and published price units travel with the property. Email accounts and private saved properties use Supabase Auth and row-level security.
+Use the status and amenity filters to refine results. Source links, record dates, eligibility, and published price units travel with the property. Register with email and password, or create a private account with a randomly issued sign-in key. The key works across devices and must be kept in a password manager. Both account types use Supabase Auth and row-level security for saved properties.
 
 ## Development
 
+The navigation wordmark, favicon, social image, and mint palette come from the [DeepHome brand website](https://github.com/VanillaCoca/deephome-website/tree/0916e2071552fc24487734324e8e44e671c4ca64/assets).
+
 Use Node.js 22 or 24. Run `npm ci`, then `npm run dev`. Copy the public URL and publishable key of your Supabase project into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Apply the migrations in `supabase/migrations` and allow your site's `/auth/callback` redirect in Supabase Auth. The search catalog works without service credentials.
+
+For the optional private-account flow, deploy the included `private-signup` Supabase Edge Function after applying the database migrations. It uses managed server-side Auth credentials to issue a private account, with atomic limits on account creation. The browser signs in through the regular password endpoint using credentials derived from the private key.
 
 Run `npm test`, `npm run typecheck`, and `npm run build` before publishing. The original intent-engine experiments and their sample fixtures remain available under the `demo` and `eval` scripts.
 

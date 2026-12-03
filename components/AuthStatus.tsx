@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loginUrl } from "@/lib/account-navigation";
+import { isPrivateAccount } from "@/lib/private-account";
 
 export function AuthStatus() {
   const [client] = useState(createClient);
@@ -62,7 +63,7 @@ export function AuthStatus() {
     <button className="dh-account" type="button" ref={trigger} aria-expanded={open}
       onClick={() => setOpen(value => !value)}>My account</button>
     {open && <div className="absolute right-0 top-full z-50 mt-2 grid w-60 gap-3 rounded-2xl border border-neutral-200 bg-white p-4 text-left text-sm text-neutral-900 shadow-lg">
-      <span className="truncate font-medium" title={email}>{email}</span>
+      <span className="truncate font-medium">{isPrivateAccount(email) ? "Private key account" : email}</span>
       <Link href="/saved" onClick={() => setOpen(false)}>Saved homes</Link>
       <button type="button" className="text-left" disabled={busy} onClick={signOut}>{busy ? "Signing out…" : "Sign out"}</button>
       {error && <p role="alert" className="text-red-700">{error}</p>}

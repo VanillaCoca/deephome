@@ -1,0 +1,3 @@
+[functions.private-signup]
+# The function accepts the project's public API key before issuing new credentials.
+verify_jwt = false

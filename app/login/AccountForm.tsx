@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff, Heart } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Heart, KeyRound } from "lucide-react";
 import { Brand } from "@/components/discovery/SiteChrome";
 import { createClient } from "@/lib/supabase/client";
 import { saveHome } from "@/lib/saved-homes";
@@ -22,6 +22,9 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
   const [resent, setResent] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState(failedLink ? "This link could not start a session in this browser. If you confirmed your email, sign in here. You can request a new link if needed." : "");
+  const keyParams = new URLSearchParams({next});
+  if (save) keyParams.set("save",save);
+  if (signup) keyParams.set("mode","signup");
 
   function callbackUrl() {
     const callback = new URL("/auth/callback", location.origin);
@@ -41,7 +44,7 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
       if (error) throw error;
       setResent(true);
     } catch {
-      setError("Please wait a minute before requesting another link.");
+      setError("Another email could not be sent right now. Please try again later.");
     } finally { setBusy(false); }
   }
 
@@ -77,7 +80,7 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
         user_already_exists: "An account already uses this email. Sign in to continue.",
         email_not_confirmed: "Confirm your email before signing in.",
         over_request_rate_limit: "Too many attempts. Wait a moment, then try again.",
-        over_email_send_rate_limit: "Please wait a minute before requesting another email."
+        over_email_send_rate_limit: recover ? "Email delivery is at capacity. Request a reset link again later." : "Email delivery is at capacity. Try again later, or create an account with a private sign-in key."
       };
       setError(message[code || ""] || "We couldn’t reach your account. Please try again.");
     } finally { setBusy(false); }
@@ -105,6 +108,7 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
         {(error || !client) && <p className={styles.error} role="alert">{error || "Accounts are temporarily unavailable. Please try again shortly."}</p>}
         <button className={styles.submit} disabled={busy || !client}>{busy ? "Please wait…" : recover ? "Send reset link" : signup ? "Create account" : "Sign in"}</button>
       </form>}
+      {!sent && !signedIn && !recover && <Link href={"/login/key?"+keyParams} className={styles.alternative}><KeyRound size={17}/>{signup ? "Create an account without email" : "Use a private sign-in key"}</Link>}
       {signedIn && error && <p className={styles.error} role="alert">{error}</p>}
       {sent && <div>{error && <p className={styles.error} role="alert">{error}</p>}
         {resent ? <p role="status">Another link was requested.</p> :
