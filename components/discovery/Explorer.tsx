@@ -1,129 +1,194 @@
 "use client";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, House, KeyRound, MapPin, Search, SlidersHorizontal, Tag, X } from "lucide-react";
-import type { PropertyRecord } from "@/src/catalog/types";
+import { useEffect, useRef, useTransition, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
+import type { Example } from "@/src/catalog/examples";
+import { interpret } from "@/src/catalog/interpret";
+import type { NearMiss } from "@/src/catalog/relax";
+import type { FoundHome, HomeSearch } from "@/src/catalog/search";
 import { useFavorites } from "@/lib/useFavorites";
-import { PropertyCard } from "./PropertyCard";
+import { Camila } from "./Camila";
+import { Composer } from "./Composer";
+import { FilterDialog } from "./FilterDialog";
+import { Marked } from "./Marked";
+import { PropertyRow } from "./PropertyCard";
+import { checkedLabel, featureLabel, number, plural } from "./presentation";
 
-type Results = {
-  results: (PropertyRecord & { matchReasons: string[] })[]; total: number; offset: number; limit: number;
-  cities: string[]; interpreted: string[]; coverage: { city: string; province: string; count: number }[];
-  statusCounts: Record<PropertyRecord["status"], number>;
-};
-const categories = [
-  { name: "All properties", status: "", icon: House },
-  { name: "For rent", status: "for-rent", icon: KeyRound },
-  { name: "For sale", status: "for-sale", icon: Tag },
-  { name: "Housing directory", status: "housing-directory", icon: BookOpen },
-] as const;
-const ideas = ["Near transit in Toronto", "Two bedrooms under $1,600 in Edmonton", "Accessible homes in Vancouver"];
-const cityImages = ["Toronto", "Vancouver", "Edmonton", "Winnipeg", "Saskatoon"];
-const number = (n: number) => n.toLocaleString("en-CA");
-const filterKeys = ["city", "feature", "minBeds", "maxPrice"] as const;
+type Values = Record<string, string>;
+const address = (params: URLSearchParams) => params.size ? `/?${params}` : "/";
+const CITIES_SHOWN = 5;
 
-export function Explorer({ search, data }: { search: string; data: Results }) {
+export function Explorer({ search, searching, data, misses, examples }: { search: string; searching: boolean; data: HomeSearch; misses: NearMiss[]; examples: Example[] }) {
   const router = useRouter();
-  const params = new URLSearchParams(search);
-  const selected = (key: string) => params.get(key) ?? "";
-  const currentQuery = selected("q");
-  const [query, setQuery] = useState(currentQuery);
-  useEffect(() => setQuery(currentQuery), [currentQuery]);
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
-  const resultsHeading = useRef<HTMLHeadingElement>(null);
-  const focusAfterPaging = useRef(false);
-  const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const paged = useRef(false);
+  const firstSearch = useRef(search);
   const { favorites, ready, toggle, error } = useFavorites();
-  const filterCount = filterKeys.filter(key => selected(key)).length;
-  const searching = Boolean(currentQuery || selected("status") || filterCount);
-  const from = search ? `/?${search}` : "/";
-  const statusHeading = selected("status") === "for-rent" ? "Properties for rent" : selected("status") === "for-sale" ? "Properties for sale" : selected("status") === "housing-directory" ? "Housing directory" : "";
-  const resultTitle = currentQuery ? "Search results" : selected("city") ? `${statusHeading || "Properties"} in ${selected("city")}` : statusHeading || "Explore Canadian properties";
+
+  const params = new URLSearchParams(search);
+  const current = (key: string) => params.get(key) ?? "";
+  const sentence = current("q") || current("intent");
+  const cities = data.coverage.map(row => row.city);
+  const { asked, available, waitlist, directory, offers } = data;
+  const listed = data[asked];
+  const allAvailable = data.coverage.reduce((sum, row) => sum + row.available, 0);
+
   useEffect(() => {
-    if (!focusAfterPaging.current) return;
-    focusAfterPaging.current = false;
-    resultsHeading.current?.scrollIntoView({ block: "start" });
-    resultsHeading.current?.focus({ preventScroll: true });
+    if (!paged.current) return;
+    paged.current = false;
+    heading.current?.scrollIntoView({ block: "start" });
+    heading.current?.focus({ preventScroll: true });
   }, [search]);
-  function update(values: Record<string, string>, clear = false) {
-    const next = new URLSearchParams(clear ? "" : search);
+
+  /** The address of this search with a few parameters changed. A changed search starts at its first page. */
+  function link(values: Values) {
+    const next = new URLSearchParams(search);
     if (!("offset" in values)) next.delete("offset");
     for (const [key, value] of Object.entries(values)) {
       if (value) next.set(key, value); else next.delete(key);
     }
-    const path = next.size ? `/?${next}` : "/";
-    start(() => router.push(path, { scroll: false }));
+    return address(next);
   }
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    update({ q: query.trim() });
+  const go = (href: string, scroll = false) => start(() => router.push(href, { scroll }));
+
+  function ask(next: string) {
+    // The newest words win: a filter gives way where the sentence now says something about the same thing.
+    const said = interpret(new URLSearchParams({ q: next }), cities);
+    const values: Values = { q: next, intent: "" };
+    if (said.city) values.city = "";
+    if (said.status) values.status = "";
+    if (said.beds != null) values.minBeds = "";
+    if (said.maxPrice != null) values.maxPrice = "";
+    if (said.minPrice != null) values.minPrice = "";
+    go(link(values), true);
   }
-  function applyFilters(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const values = new FormData(e.currentTarget);
-    update(Object.fromEntries(filterKeys.map(key => [key, String(values.get(key) || "")])));
-    dialog.current?.close();
+
+  const rows = (homes: FoundHome[], withOffer = true) => <ul key={search} className={`dh-rows ${search === firstSearch.current ? "" : "dh-arriving"}`}>
+    {homes.map(home => <PropertyRow key={home.id} home={home} saved={favorites.has(home.id)} pending={!ready} toggle={() => void toggle(home.id)}
+      from={address(params)} withCity={!data.city || data.mixed} withOffer={withOffer} named={data.mixed}/>)}
+  </ul>;
+
+  const composer = <Composer sentence={sentence} spans={data.spans} cities={cities} pending={pending} onSubmit={ask}/>;
+  const openFilters = () => dialog.current?.showModal();
+  const tools = <div className="dh-tools">
+    {listed.total > 1 && asked !== "directory" && (searching || current("sort")) && <label className="dh-sort"><span className="sr-only">Sort by</span>
+      <select value={current("sort") || "relevance"} onChange={event => go(link({ sort: event.target.value === "relevance" ? "" : event.target.value }))}>
+        <option value="relevance">Best match</option>
+        <option value="price-asc">Lowest price</option>
+        <option value="price-desc">Highest price</option>
+      </select><ChevronDown size={16} aria-hidden="true"/></label>}
+    <button type="button" className="dh-button" onClick={openFilters}><SlidersHorizontal size={18} aria-hidden="true"/><span>Filters</span></button>
+  </div>;
+  const pages = listed.total > listed.limit && <nav className="dh-pages" aria-label="Pages">
+    <Turn href={listed.offset > 0 && link({ offset: String(Math.max(0, listed.offset - listed.limit) || "") })} label="Previous page" onTurn={() => { paged.current = true; }}><ChevronLeft size={20} aria-hidden="true"/></Turn>
+    <span>Page {number(Math.floor(listed.offset / listed.limit) + 1)} of {number(Math.ceil(listed.total / listed.limit))}</span>
+    <Turn href={listed.offset + listed.limit < listed.total && link({ offset: String(listed.offset + listed.limit) })} label="Next page" onTurn={() => { paged.current = true; }}><ChevronRight size={20} aria-hidden="true"/></Turn>
+  </nav>;
+  const failure = error && <p className="dh-error" role="alert">{error}</p>;
+  const filters = <FilterDialog dialog={dialog} params={params} coverage={data.coverage} apply={values => go(link(values))}/>;
+
+  if (!searching) {
+    const openCities = data.coverage.filter(row => row.available).sort((a, b) => b.available - a.available || a.city.localeCompare(b.city));
+    return <main id="main">
+      <section className="dh-mint dh-welcome"><div className="dh-shell">
+        <h1>Describe the home you want</h1>
+        {composer}
+        {examples.length > 0 && <ul className="dh-examples" aria-label="Examples with homes available today">{examples.map(example => <li key={example.sentence}>
+          <Link href={address(new URLSearchParams({ q: example.sentence }))} lang={example.lang}><Marked text={example.sentence} spans={example.spans}/></Link>
+          <span>{plural(example.count, "home", "homes")}</span>
+        </li>)}</ul>}
+        <Camila/>
+      </div></section>
+      <section className="dh-shell" aria-labelledby="available" aria-busy={pending}>
+        <header className="dh-section-head"><div>
+          <h2 id="available" ref={heading} tabIndex={-1}>Available now</h2>
+          <p role="status">{available.total ? `${plural(available.total, "home", "homes")}, ${checkedLabel(data.checked)}` : "No publisher lists an available home today."}</p>
+        </div>{available.total > 0 && tools}</header>
+        {available.total > 0 && <nav className="dh-places" aria-label="Browse available homes">
+          {(["for-rent", "for-sale"] as const).map(status => offers[status] > 0 && <Link key={status} href={link({ status })}>{status === "for-rent" ? "For rent" : "For sale"} <span>{number(offers[status])}</span></Link>)}
+          {openCities.slice(0, CITIES_SHOWN).map(({ city, available }) => <Link key={city} href={link({ city })}>{city} <span>{number(available)}</span></Link>)}
+          {openCities.length > CITIES_SHOWN && <button type="button" onClick={openFilters}>{openCities.length - CITIES_SHOWN} more cities</button>}
+        </nav>}
+        {failure}
+        {rows(available.results)}
+        {pages}
+      </section>
+      {(waitlist.total > 0 || directory.total > 0) && <section className="dh-shell dh-more" aria-label="Not available now">
+        {waitlist.total > 0 && <p>{plural(waitlist.total, "more home has a waiting list", "more homes have a waiting list")} instead of a vacancy. <Link href={link({ status: "waitlist" })}>See the waiting lists</Link></p>}
+        {directory.total > 0 && <p>Public directories list {number(directory.total)} more buildings and do not say which have a vacancy. <Link href={link({ status: "housing-directory" })}>Browse the directory</Link></p>}
+      </section>}
+      {filters}
+    </main>;
   }
-  function page(offset: number) {
-    focusAfterPaging.current = true;
-    update({ offset: offset ? String(offset) : "" });
-  }
-  const form = <form className="dh-search" onSubmit={submit} role="search">
-    <Search className="dh-search-icon" size={21} aria-hidden="true"/>
-    <label className="sr-only" htmlFor="property-query">Describe your ideal property</label>
-    <input id="property-query" ref={input} autoComplete="off" maxLength={350} value={query} onChange={e => setQuery(e.target.value)} placeholder="Describe your ideal place…" />
-    {query && <button aria-label="Clear search text" className="dh-clear-search" type="button" onClick={() => {setQuery(""); input.current?.focus();}}><X size={16}/></button>}
-    <button type="submit" className="dh-search-submit">Search<ArrowRight size={17}/></button>
-  </form>;
-  return <main className="dh-shell dh-home" id="main-content">
-    {searching ? <section className="dh-query-top">
-      <button className="dh-back" type="button" onClick={() => update({}, true)}><ArrowLeft size={15}/>All properties</button>
-      <h1>Explore properties</h1>{form}
-    </section> :
-    <section className="dh-hero" aria-label="Find Canadian properties">
-      <picture className="dh-hero-image"><source media="(max-width: 680px)" srcSet="/cabbagetown-small.webp"/><img src="/cabbagetown.webp" alt="" fetchPriority="high"/></picture>
-      <div className="dh-hero-content"><h1>Find a place that<br/>feels like home.</h1>
-        <p>Search Canadian properties in your own words.</p>{form}
-      </div>
-      <span className="dh-photo-loc"><MapPin size={13}/>Cabbagetown, Toronto</span>
-    </section>}
-    {!searching && <div className="dh-ideas"><span>Try a search</span>{ideas.map(idea => <button key={idea} onClick={() => update({ q: idea })}>{idea}<ArrowRight size={13}/></button>)}</div>}
-    {!searching && data.offset === 0 && <section className="dh-cities" aria-labelledby="browse-cities"><h2 id="browse-cities">Browse by location</h2>
-      <div className="dh-city-strip">{[...cityImages, ...data.cities.filter(city => !cityImages.includes(city))].map(city => {
-        const record = data.coverage.find(entry => entry.city === city);
-        return record && <button key={city} type="button" onClick={() => update({ city })} aria-label={`Explore ${city}, ${number(record.count)} properties`}>
-          {cityImages.includes(city) ? <img src={`/cities/${city.toLowerCase()}.webp`} alt=""/> : <span aria-hidden="true" className="dh-city-symbol">{record.province}</span>}
-          <span><strong>{city}</strong><small>{number(record.count)} {record.count === 1 ? "property" : "properties"}</small></span>
-        </button>;
-      })}</div></section>}
-    <section className="dh-discovery" aria-busy={pending} aria-label="Property results">
-      <div className="dh-tabs-row">
-        <div className="dh-tabs" aria-label="Property status">
-          {categories.map(({ name, status, icon: Icon }) => <button key={name} type="button" className={selected("status") === status ? "active" : ""} aria-pressed={selected("status") === status} onClick={() => update({ status })}><Icon size={18}/><span>{name}</span><small>{number(status ? data.statusCounts[status] : Object.values(data.statusCounts).reduce((a,b)=>a+b,0))}</small></button>)}
-        </div>
-        <button className="dh-filter-button" onClick={() => dialog.current?.showModal()}><SlidersHorizontal size={16}/>Filters{filterCount > 0 && <b>{filterCount}</b>}</button>
-      </div>
-      <div className="dh-results-line"><div><h2 ref={resultsHeading} tabIndex={-1}>{resultTitle}</h2>
-        <p role="status">{pending ? "Updating results…" : searching ? `${number(data.total)} ${data.total === 1 ? "property" : "properties"} found` : `${number(data.total)} properties across ${data.coverage.length} ${data.coverage.length === 1 ? "community" : "communities"}`}</p>
-      </div>
-      <label className="dh-sort"><span className="sr-only">Sort properties</span><select value={selected("sort") || "relevance"} onChange={e => update({ sort: e.target.value === "relevance" ? "" : e.target.value })}><option value="relevance">Recommended</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select><ChevronDown size={14}/></label></div>
-      {(searching && (data.interpreted.length > 0 || filterCount > 0)) && <div className="dh-matches">{Array.from(new Set([...data.interpreted, selected("city"), selected("status")?.replaceAll("-"," "), selected("minBeds") ? `${selected("minBeds")}+ beds` : "", selected("maxPrice") ? `Up to $${number(Number(selected("maxPrice")))}` : ""])).filter(Boolean).map(item => <span key={item}>{item}</span>)}<button onClick={() => update({}, true)}>Clear all</button></div>}
-      {error && <p className="dh-error" role="alert">{error}</p>}
-      {data.total > 0 ? <><div className="dh-grid">{data.results.map(p => <PropertyCard key={p.id} property={p} saved={favorites.has(p.id)} pending={!ready} toggle={() => void toggle(p.id)} from={from}/>)}</div>
-        {data.total > data.limit && <nav className="dh-pagination" aria-label="Results pages"><button aria-label="Previous page" disabled={!data.offset || pending} onClick={() => page(Math.max(0, data.offset - data.limit))}><ChevronLeft size={18}/></button>
-          <span>Page {number(Math.floor(data.offset / data.limit) + 1)} of {number(Math.ceil(data.total / data.limit))}</span><button disabled={data.offset + data.limit >= data.total || pending} aria-label="Next page" onClick={() => page(data.offset + data.limit)}><ChevronRight size={18}/></button></nav>}</> :
-        <div className="dh-empty"><Search size={30}/><h3>No properties match this search</h3><p>Try a different city or remove a filter to see more places.</p><button className="dh-primary" onClick={() => update({}, true)}>Explore all properties</button></div>}
+
+  const where = data.near ? ` within 1 km of ${data.near}` : data.city ? ` in ${data.city}` : "";
+  const offer = data.status === "for-rent" || !offers["for-sale"] ? " for rent" : data.status === "for-sale" || !offers["for-rent"] ? " for sale" : "";
+  const vacant = offers["for-rent"] + offers["for-sale"];
+  const found = asked === "directory" ? `${plural(directory.total, "building", "buildings")} in public directories`
+    : asked === "waitlist" ? plural(waitlist.total, "waiting list", "waiting lists") : plural(available.total, "home", "homes") + offer;
+  const none = asked === "directory" ? "No building in the directory matches this" : asked === "waitlist" ? "No waiting list matches this"
+    : data.city && data.conditions === 1 ? `No homes available in ${data.city} today` : "No available home matches all of this";
+  const chosen: [key: string, label: string][] = [["city", current("city")], ["feature", current("feature") && featureLabel(current("feature"))],
+    ["minBeds", current("minBeds") && `${current("minBeds")}+ bedrooms`], ["minPrice", current("minPrice") && `From $${number(Number(current("minPrice")))}`], ["maxPrice", current("maxPrice") && `Up to $${number(Number(current("maxPrice")))}`]];
+  const active = chosen.filter(([, label]) => label);
+  const canSplit = ["for-rent", "for-sale"].includes(current("status")) || (!data.status && offers["for-rent"] > 0 && offers["for-sale"] > 0);
+  const back = vacant > 0 && current("status") && <> <Link href={link({ status: "" })}>See {plural(vacant, "available home", "available homes")} for this search</Link></>;
+
+  return <main className="dh-shell dh-searched" id="main">
+    {composer}
+    <section aria-label="Results" aria-busy={pending}>
+      <header className="dh-results-head">
+        <div role="status">{listed.total > 0
+          ? <h1 ref={heading} tabIndex={-1}><strong>{found}{where}</strong>, {checkedLabel(data.checked)}</h1>
+          : <h1 className="dh-none" ref={heading} tabIndex={-1}>{none}</h1>}</div>
+        {tools}
+      </header>
+      {(active.length > 0 || canSplit) && <div className="dh-chosen">
+        {canSplit && <nav className="dh-places" aria-label="Rent or buy">
+          {([["", "All", vacant], ["for-rent", "For rent", offers["for-rent"]], ["for-sale", "For sale", offers["for-sale"]]] as const).map(([status, label, count]) =>
+            <Link key={label} href={link({ status })} scroll={false} aria-current={current("status") === status ? "true" : undefined}>{label} <span>{number(count)}</span></Link>)}
+        </nav>}
+        {active.map(([key, label]) => <Link key={key} className="dh-chip" href={link({ [key]: "" })} scroll={false} aria-label={`Remove filter: ${label}`}>{label}<X size={16} aria-hidden="true"/></Link>)}
+      </div>}
+      {failure}
+      {asked === "directory" && directory.total > 0 && <p className="dh-explain">A directory lists buildings, not vacancies. Ask the provider about openings, rent and who can apply.{back}</p>}
+      {asked === "waitlist" && waitlist.total > 0 && <p className="dh-explain">A place on a waiting list is not a vacancy. Ask the publisher how long the wait is and who can apply.{back}</p>}
+      {listed.total > 0 ? <>{rows(listed.results, asked === "waitlist" || !offer)}{pages}</>
+        : <NearMisses misses={misses} allAvailable={allAvailable} below={asked !== "waitlist" && waitlist.total > 0 ? "waitlist" : asked !== "directory" && directory.total > 0 ? "directory" : null}/>}
     </section>
-    <dialog ref={dialog} aria-labelledby="filter-title" className="dh-dialog" onClose={() => dialog.current?.querySelector("form")?.reset()} onClick={e => {if(e.target === dialog.current) dialog.current?.close();}}>
-      <form key={search} onSubmit={applyFilters}><header><h2 id="filter-title">Filters</h2><button aria-label="Close filters" type="button" onClick={() => dialog.current?.close()}><X size={20}/></button></header>
-        <label>City or community<select name="city" defaultValue={selected("city")}><option value="">Any location</option>{data.cities.map(city => <option key={city}>{city}</option>)}</select></label>
-        <label>Feature<select name="feature" defaultValue={selected("feature")}><option value="">Any feature</option><option value="accessible">Accessible housing</option><option value="balcony">Balcony</option><option value="co-op">Co-operative housing</option><option value="elevator">Elevator</option><option value="pets">Pets allowed</option><option value="parking">Parking</option><option value="park">Near a park</option><option value="transit">Near rail transit</option></select></label>
-        <div className="dh-form-pair"><label>Minimum bedrooms<select name="minBeds" defaultValue={selected("minBeds")}><option value="">Any</option>{[1,2,3,4,5].map(b => <option key={b} value={b}>{b}+</option>)}</select></label>
-        <label>Max price (CAD)<input name="maxPrice" type="number" min="1" step="1" defaultValue={selected("maxPrice")} placeholder="No limit"/></label></div>
-        <p>Directory records describe buildings and unit types. Ask the provider about vacancies and rent.</p>
-        <footer><button type="button" className="dh-link-button" onClick={() => {update(Object.fromEntries(filterKeys.map(key => [key, ""]))); dialog.current?.close();}}>Clear filters</button><button type="submit" className="dh-primary">Show results</button></footer>
-      </form>
-    </dialog>
+    {asked !== "waitlist" && waitlist.total > 0 && (asked === "available" || !directory.total) && <section className="dh-also" aria-labelledby="waitlists">
+      <h2 id="waitlists">Waiting lists</h2>
+      <p className="dh-explain">{plural(waitlist.total, "home that matches has", "homes that match have")} a waiting list instead of a vacancy.</p>
+      {rows(waitlist.results)}
+      {/* Without the rent or sale condition there can be more of them, so no number is promised. */}
+      {waitlist.total > waitlist.results.length && <Link className="dh-button" href={link({ status: "waitlist" })}>Show all {data.status ? "" : `${number(waitlist.total)} `}waiting lists</Link>}
+    </section>}
+    {asked === "available" && directory.total > 0 && <section className="dh-also" aria-labelledby="directory">
+      <h2 id="directory">Buildings in public directories</h2>
+      <p className="dh-explain">{plural(directory.total, "building matches", "buildings match")}. A directory lists buildings, not vacancies, so ask the provider about openings.</p>
+      {rows(directory.results)}
+      {directory.total > directory.results.length && <Link className="dh-button" href={link({ status: "housing-directory" })}>Show all {number(directory.total)} buildings</Link>}
+    </section>}
+    {filters}
   </main>;
+}
+
+function Turn({ href, label, onTurn, children }: { href: string | false; label: string; onTurn: () => void; children: ReactNode }) {
+  return href ? <Link className="dh-round" href={href} scroll={false} aria-label={label} onNavigate={onTurn}>{children}</Link>
+    : <span className="dh-round" aria-hidden="true">{children}</span>;
+}
+
+function NearMisses({ misses, allAvailable, below }: { misses: NearMiss[]; allAvailable: number; below: "waitlist" | "directory" | null }) {
+  const next = misses.length ? "Change one thing and these come back."
+    : below === "waitlist" ? "The waiting lists below match. They are not vacancies."
+    : below === "directory" ? "The directory below has buildings that match. It does not say whether any home in them is vacant."
+    : "No single change brings one back. Try fewer conditions.";
+  return <div className="dh-near">
+    <p>{next}</p>
+    {misses.length > 0 && <ul>{misses.map(({ label, count, search }) => <li key={label}><Link href={search ? `/?${search}` : "/"}>{label} <span>{plural(count, "home", "homes")}</span></Link></li>)}</ul>}
+    {allAvailable > 0 && <Link className="dh-link" href="/">See all {plural(allAvailable, "available home", "available homes")}</Link>}
+  </div>;
 }

@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Heart, House } from "lucide-react";
 import { useFavorites } from "@/lib/useFavorites";
-import { PropertyCard } from "./PropertyCard";
+import { PropertyRow } from "./PropertyCard";
+import { longDate, plural } from "./presentation";
+import { currencyOf } from "@/src/catalog/offer";
 import type { PropertyRecord } from "@/src/catalog/types";
 
 export function SavedList() {
@@ -28,17 +29,19 @@ export function SavedList() {
     }).catch(() => { if (!abort.signal.aborted) setPhase("error"); });
     return () => abort.abort();
   }, [idsKey, ready, signedIn, attempt]);
-  if (!ready || (signedIn && favorites.size > 0 && phase !== "error" && (phase === "loading" || loadedKey !== idsKey))) return <p role="status">Loading saved properties…</p>;
-  if (error || phase === "error") return <div className="dh-empty" role="alert"><h2>We couldn’t load your saved places</h2><p>{error || "Please try again."}</p><button className="dh-primary" onClick={() => error ? window.location.reload() : setAttempt(a=>a+1)}>Try again</button></div>;
-  if (!signedIn || !favorites.size) return <div className="dh-empty"><Heart size={34}/><h2>{signedIn ? "Start your shortlist" : "Keep your favourite places together"}</h2><p>{signedIn ? "Select the heart on a property to save it here." : "Sign in to save properties and revisit them on any device."}</p>
-    <Link className="dh-primary" href={signedIn ? "/" : "/login?next=%2Fsaved"}>{signedIn ? "Explore properties" : "Sign in"}</Link></div>;
-  return <><p className="dh-muted">{items.length} saved {items.length === 1 ? "property" : "properties"}</p>
-  <div className="dh-grid">{items.map(({ id, property }, index) => property
-    ? <PropertyCard key={id} property={property} saved={favorites.has(id)} from="/saved" toggle={() => void toggle(id)}/>
-    : <article className="dh-unavailable" key={id}><House size={24} aria-hidden="true"/>
-      <h2>Property no longer listed</h2>
-      {savedDates[id] && <p>Saved {new Date(savedDates[id]).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}</p>}
-      <p>This saved property is no longer in the public catalogue.</p>
-      <button className="dh-link-button" aria-label={`Remove unavailable saved property ${index + 1}`} onClick={() => void toggle(id)}>Remove from saved</button>
-    </article>)}</div></>;
+
+  if (!ready || (signedIn && favorites.size > 0 && phase !== "error" && (phase === "loading" || loadedKey !== idsKey))) return <p className="dh-explain" role="status">Loading your saved homes…</p>;
+  if (error || phase === "error") return <div role="alert"><p className="dh-explain">{error || "Your saved homes could not be loaded."}</p><button type="button" className="dh-primary" onClick={() => error ? window.location.reload() : setAttempt(a => a + 1)}>Try again</button></div>;
+  if (!signedIn) return <><p className="dh-explain">Sign in to keep a list of homes and open it on any device.</p><Link className="dh-primary" href="/login?next=%2Fsaved">Sign in</Link></>;
+  if (!favorites.size) return <><p className="dh-explain">Nothing saved yet. Select the heart beside a home and it appears here.</p><Link className="dh-primary" href="/">Find a home</Link></>;
+  const mixed = new Set(items.flatMap(({ property }) => property?.price == null ? [] : [currencyOf(property)])).size > 1;
+  return <>
+    <p className="dh-explain" role="status">{plural(items.length, "home", "homes")}</p>
+    <ul className="dh-rows">{items.map(({ id, property }) => property
+      ? <PropertyRow key={id} home={property} saved={favorites.has(id)} from="/saved" named={mixed} toggle={() => void toggle(id)}/>
+      : <li className="dh-row dh-row-gone" key={id}>
+        <div className="dh-row-what"><h2>No longer listed</h2><p>{savedDates[id] ? `Saved ${longDate(savedDates[id])}. ` : ""}Its publisher has taken this home down.</p></div>
+        <button type="button" className="dh-button" onClick={() => void toggle(id)}>Remove<span className="sr-only"> this home from your list</span></button>
+      </li>)}</ul>
+  </>;
 }

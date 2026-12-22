@@ -1,19 +1,17 @@
-"use client";
-import { useState } from "react";
-import { ArrowUpRight, MapPin } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
-export function LocationMap({ latitude, longitude, address, expanded = false }: { latitude: number | null; longitude: number | null; address: string; expanded?: boolean }) {
-  const [visible, setVisible] = useState(expanded);
-  const [loaded, setLoaded] = useState(false);
-  const located = latitude != null && longitude != null;
+/** The street map of a published position. Without one, a link to look the address up. */
+export function LocationMap({ latitude, longitude, address }: { latitude: number | null; longitude: number | null; address: string }) {
+  if (latitude == null || longitude == null) {
+    return <a className="dh-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`} target="_blank" rel="noreferrer">Find the address on OpenStreetMap<ArrowUpRight size={16} aria-hidden="true"/></a>;
+  }
   const delta = .007;
-  const bbox = located ? [longitude - delta, latitude - delta * .65, longitude + delta, latitude + delta * .65].join(",") : "";
-  const embed = new URLSearchParams({ bbox, layer: "mapnik", marker: `${latitude},${longitude}` });
-  const mapLink = located ? `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}` : `https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`;
-  return <div className={`dh-map ${expanded ? "dh-featured-map" : ""}`}><div className="dh-map-controls">{located && !expanded && <button className="dh-plain-btn" onClick={()=>setVisible(v=>!v)} aria-expanded={visible}><MapPin size={16}/>{visible ? "Hide map" : "Show map"}</button>}
-    {expanded && <span><MapPin size={17}/>{address}</span>}
-    <a className="dh-map-link" href={mapLink} target="_blank" rel="noreferrer">Open in OpenStreetMap<ArrowUpRight size={15}/></a></div>
-    {visible && located && <div className="dh-map-view">
-      {!loaded && <div className="dh-map-wait" role="status"><MapPin size={27}/><strong>{address}</strong><span>Loading street map…</span></div>}
-      <iframe style={{ opacity: loaded ? 1 : 0 }} loading={expanded ? "eager" : "lazy"} title={`Map of ${address}`} src={`https://www.openstreetmap.org/export/embed.html?${embed}`} onLoad={() => setLoaded(true)} referrerPolicy="strict-origin-when-cross-origin"/></div>}</div>;
+  const embed = new URLSearchParams({
+    bbox: [longitude - delta, latitude - delta * .65, longitude + delta, latitude + delta * .65].join(","),
+    layer: "mapnik", marker: `${latitude},${longitude}`,
+  });
+  return <div className="dh-map">
+    <iframe title={`Map of ${address}`} src={`https://www.openstreetmap.org/export/embed.html?${embed}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>
+    <a className="dh-link" href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`} target="_blank" rel="noreferrer">Open in OpenStreetMap<ArrowUpRight size={16} aria-hidden="true"/></a>
+  </div>;
 }

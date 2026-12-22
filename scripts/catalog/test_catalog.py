@@ -42,6 +42,8 @@ class AdvertisedTermsTests(unittest.TestCase):
             return list(edmonton(responses({HOMEED: index, url: detail})))
         first, second = offers(1495), offers(1550)
         self.assertEqual([(r["bedrooms"], r["price"]) for r in first], [([2], 1495)])
+        self.assertEqual(first[0]["layouts"], [{"bedrooms": 2, "price": 1495}])
+        self.assertNotIn("layouts", offers("TBD")[0])
         self.assertEqual(first[0]["id"], second[0]["id"])
 
     def test_nova_scotia_excludes_call_for_details_and_deposits(self):
@@ -55,6 +57,7 @@ class AdvertisedTermsTests(unittest.TestCase):
         index = f'<h3 class="property-name"><a href="{url}">35 Evans</a></h3>'
         homes = list(nova_scotia(responses({NS_TRUST + "searchlisting": index, url: page})))
         self.assertEqual([(r["bedrooms"], r["price"], r["priceQualifier"]) for r in homes], [([1], 1200, "from")])
+        self.assertEqual(homes[0]["layouts"], [{"bedrooms": 1, "price": 1200}])
 
 
 if __name__ == "__main__":

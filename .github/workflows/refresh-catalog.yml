@@ -1,4 +1,4 @@
-name: Refresh Canadian housing data
+name: Refresh housing data
 on:
   schedule:
     - cron: '27 8 * * *'
@@ -36,11 +36,12 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add -- src/catalog/properties.json
-            git commit -m 'Refresh verified Canadian housing inventory'
+            git commit -m 'Refresh verified housing inventory'
             git push origin HEAD:"$TARGET_BRANCH"
           fi
-      - name: Flag source outages
-        if: steps.refresh.outputs.degraded == 'true'
+      # refresh.py decides. An outage with verified records left is only a warning in the job summary.
+      - name: Fail when a source has no verified records left
+        if: steps.refresh.outputs.failed == 'true'
         run: |
-          echo "A provider could not be refreshed. Its previous verification date and expiry were retained."
+          echo "A source is failing and its records have expired. The job summary names it."
           exit 1

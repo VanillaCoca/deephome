@@ -1,42 +1,41 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, Heart, MapPin } from "lucide-react";
 import type { PropertyRecord } from "@/src/catalog/types";
-import { bedroomLabel, priceLabel, recordHref, statusLabel } from "./presentation";
+import type { Matched } from "@/src/catalog/search";
+import { layoutLabel, placeLabel, priceLabel, priceUnknown, recordHref, rowNotes, rowTerms, shortDate } from "./presentation";
+import { SaveButton } from "./SaveButton";
 
-export function PropertyVisual({ property, eager = false }: { property: PropertyRecord; eager?: boolean }) {
+/** A photo of this exact property, or nothing at all. */
+export function PropertyPhoto({ property, eager = false, className }: { property: PropertyRecord; eager?: boolean; className: string }) {
   const [failed, setFailed] = useState(false);
-  if (property.imageUrl && !failed) return <img className="dh-property-photo" src={property.imageUrl} alt={`Exterior of ${property.title}`} loading={eager ? "eager" : "lazy"} onError={() => setFailed(true)} />;
-  const civic = property.address.match(/^(\d+[\dA-Za-z./–-]*)\s+(?:[-–—]\s+)?(.+)$/);
-  return <div className={`dh-address-art tone-${property.province.toLowerCase()}`}>
-    <div className="dh-address-frame" aria-hidden="true"><i /><i /><i /><i /></div>
-    <span className="dh-plate-city"><MapPin size={12}/>{property.city}, {property.province}</span>
-    <strong className="dh-plate-number">{civic ? civic[1] : property.province}</strong>
-    <span className="dh-plate-street">{civic ? civic[2] : property.address || property.city}</span>
-  </div>;
+  if (!property.imageUrl || failed) return null;
+  return <img className={className} src={property.imageUrl} alt={`Exterior of ${property.title}`} loading={eager ? "eager" : "lazy"} onError={() => setFailed(true)}/>;
 }
 
-export function SaveButton({ saved, onToggle, title, showText = false, disabled = false }: { saved: boolean; onToggle: () => void; title: string; showText?: boolean; disabled?: boolean }) {
-  return <button type="button" className={`dh-save ${showText ? "dh-save-text" : ""}`} aria-label={`${saved ? "Remove" : "Save"} ${title}${saved ? " from saved homes" : ""}`} aria-pressed={saved} onClick={onToggle} disabled={disabled}>
-    <Heart size={showText ? 17 : 20} fill={saved ? "currentColor" : "none"} />{showText && (saved ? "Saved" : "Save")}
-  </button>;
-}
-
-export function PropertyCard({ property, saved, toggle, from, pending }: { property: PropertyRecord & { matchReasons?: string[] }; saved: boolean; toggle: () => void; from: string; pending?: boolean }) {
-  const beds = bedroomLabel(property.bedrooms);
-  const price = priceLabel(property);
-  return <article className="dh-card">
-    <Link href={recordHref(property.id, from)} className="dh-card-link">
-      <div className="dh-card-art"><PropertyVisual property={property}/><span className="dh-status">{statusLabel[property.status]}</span></div>
-      <div className="dh-card-body">
-        <p className="dh-card-location">{property.neighbourhood ? `${property.neighbourhood}, ${property.city}` : `${property.city}, ${property.province}`}</p>
-        <h3>{property.title || property.address}</h3>
-        <p className="dh-card-facts">{[beds, property.kind].filter(Boolean).join(" · ")}</p>
-        {property.matchReasons?.[0] && <p className="dh-card-reason">{property.matchReasons[0]}</p>}
-        {price ? <p className="dh-card-price">{price} <small>CAD</small></p> : <p className="dh-card-source">{property.source}<ArrowUpRight size={13}/></p>}
-      </div>
-    </Link>
-    <SaveButton saved={saved} onToggle={toggle} title={property.title} disabled={pending}/>
-  </article>;
+export function PropertyRow({ home, saved, pending, toggle, from, withCity = true, withOffer = true, named = false }: {
+  home: PropertyRecord & { evidence?: string[]; matched?: Matched }; saved: boolean; pending?: boolean; toggle: () => void; from: string;
+  withCity?: boolean; withOffer?: boolean;
+  /** The list crosses a border: name each currency and each province or state. */
+  named?: boolean;
+}) {
+  // Where a search fits only some sizes, the row is about those sizes and their price.
+  const shown = { ...home, ...home.matched };
+  const price = priceLabel(shown, named);
+  const layout = layoutLabel(shown, withOffer);
+  const terms = rowTerms(home);
+  const notes = rowNotes(home);
+  return <li className="dh-row">
+    <PropertyPhoto property={home} className="dh-row-photo"/>
+    <div className="dh-row-what">
+      <h3><Link href={recordHref(home.id, from)} aria-label={[home.title, layout, price].filter(Boolean).join(", ")}>{home.title}</Link></h3>
+      <p>{placeLabel(home, withCity, named)}</p>
+    </div>
+    <div className="dh-row-why"><p>{layout}</p>{terms.length > 0 && <p>{terms.join(". ")}</p>}{notes && <p className={home.evidence?.length ? "dh-row-proof" : "dh-row-notes"}>{notes}</p>}</div>
+    <div className="dh-row-price">
+      {home.status !== "housing-directory" && <p className={price ? undefined : "dh-row-unpriced"}>{price ?? priceUnknown}</p>}
+      <p>{home.source}, <span>checked {shortDate(home.updatedAt)}</span></p>
+    </div>
+    <SaveButton saved={saved} onToggle={toggle} title={home.title} disabled={pending}/>
+  </li>;
 }

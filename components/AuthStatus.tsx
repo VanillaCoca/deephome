@@ -56,17 +56,18 @@ export function AuthStatus() {
     }
   }
 
-  if (!email) return <Link className="dh-account" href={loginUrl(path || "/")}
+  // The sign-in page does not need a link to itself.
+  if (!email) return path?.startsWith("/login") ? null : <Link href={loginUrl(path || "/")}
     onClick={event => { event.preventDefault(); router.push(loginUrl(location.pathname + location.search + location.hash)); }}>Sign in</Link>;
 
-  return <div ref={panel} style={{ position: "relative" }}>
-    <button className="dh-account" type="button" ref={trigger} aria-expanded={open}
-      onClick={() => setOpen(value => !value)}>My account</button>
-    {open && <div className="absolute right-0 top-full z-50 mt-2 grid w-60 gap-3 rounded-2xl border border-neutral-200 bg-white p-4 text-left text-sm text-neutral-900 shadow-lg">
-      <span className="truncate font-medium">{isPrivateAccount(email) ? "Private key account" : email}</span>
+  return <div ref={panel} className="dh-account">
+    <button type="button" ref={trigger} aria-expanded={open}
+      onClick={() => setOpen(value => !value)}>Account</button>
+    {open && <div className="dh-account-menu">
+      <span>{isPrivateAccount(email) ? "Private key account" : email}</span>
       <Link href="/saved" onClick={() => setOpen(false)}>Saved homes</Link>
-      <button type="button" className="text-left" disabled={busy} onClick={signOut}>{busy ? "Signing out…" : "Sign out"}</button>
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+      <button type="button" disabled={busy} onClick={signOut}>{busy ? "Signing out…" : "Sign out"}</button>
+      {error && <p role="alert" className="dh-error">{error}</p>}
     </div>}
   </div>;
 }

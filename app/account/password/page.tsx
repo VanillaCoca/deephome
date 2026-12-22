@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Brand } from "@/components/discovery/SiteChrome";
+import { Header, Footer } from "@/components/discovery/SiteChrome";
 import { createClient } from "@/lib/supabase/client";
 import { isPrivateAccount } from "@/lib/private-account";
 import styles from "@/app/login/account.module.css";
@@ -45,8 +45,7 @@ export default function PasswordPage() {
     } finally { setBusy(false); }
   }
 
-  return <main className={styles.page}>
-    <header className={styles.header}><Brand /></header>
+  return <><Header/><main className="dh-shell" id="main">
     <section className={styles.card}>
       <h1>{done ? "Password updated" : "Choose a new password"}</h1>
       {!ready && <p role="status" className={styles.intro}>Checking your link…</p>}
@@ -60,5 +59,5 @@ export default function PasswordPage() {
           <button className={styles.submit} disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
         </form>}
     </section>
-  </main>;
+  </main><Footer/></>;
 }

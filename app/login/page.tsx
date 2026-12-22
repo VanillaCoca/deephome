@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { safePropertyId, safeReturnPath } from "@/lib/account-navigation";
 import { AccountForm } from "./AccountForm";
 
-export const metadata: Metadata = { title: "Your account · Deephome" };
+export const metadata: Metadata = { title: "Your account" };
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
 export default async function LoginPage({ searchParams }: { searchParams: Params }) {

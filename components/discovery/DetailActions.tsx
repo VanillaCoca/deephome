@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Check, Share2 } from "lucide-react";
+import { Check, Link2 } from "lucide-react";
 import { useFavorites } from "@/lib/useFavorites";
-import { SaveButton } from "./PropertyCard";
+import { SaveButton } from "./SaveButton";
 
 export function DetailActions({ id, title }: { id: string; title: string }) {
   const { favorites, ready, toggle, error } = useFavorites();
@@ -13,9 +13,10 @@ export function DetailActions({ id, title }: { id: string; title: string }) {
     setUrl(link);
     try { await navigator.clipboard.writeText(link); setShare("copied"); } catch { setShare("manual"); }
   }
-  return <div className="dh-detail-actions"><button className="dh-plain-btn" onClick={copy}>{share === "copied" ? <Check size={16}/> : <Share2 size={16}/>} {share === "copied" ? "Copied" : "Share"}</button>
+  return <>
     <SaveButton saved={favorites.has(id)} title={title} onToggle={() => void toggle(id)} showText disabled={!ready}/>
-    {share === "manual" && <input aria-label="Shareable link" value={url} readOnly onFocus={e=>e.target.select()}/>}
+    <button type="button" className="dh-button" onClick={copy}>{share === "copied" ? <Check size={20} aria-hidden="true"/> : <Link2 size={20} aria-hidden="true"/>}<span aria-live="polite">{share === "copied" ? "Link copied" : "Copy link"}</span></button>
+    {share === "manual" && <input className="dh-input" aria-label="Link to this home" value={url} readOnly onFocus={event => event.target.select()}/>}
     {error && <p className="dh-error" role="alert">{error}</p>}
-  </div>;
+  </>;
 }

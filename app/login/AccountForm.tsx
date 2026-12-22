@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff, Heart, KeyRound } from "lucide-react";
-import { Brand } from "@/components/discovery/SiteChrome";
+import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
+import { Header, Footer } from "@/components/discovery/SiteChrome";
 import { createClient } from "@/lib/supabase/client";
 import { saveHome } from "@/lib/saved-homes";
 import styles from "./account.module.css";
@@ -69,7 +69,7 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
       setSignedIn(true);
       if (save) {
         try { await saveHome(client, result.data.session.user.id, save); }
-        catch { setError("You are signed in, but this property could not be saved. Return to the property and select the heart again."); return; }
+        catch { setError("You are signed in, but this home could not be saved. Return to it and select the heart again."); return; }
       }
       window.location.assign(next);
     } catch (failure) {
@@ -86,15 +86,14 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
     } finally { setBusy(false); }
   }
 
-  return <main className={styles.page}>
-    <header className={styles.header}><Brand /><Link href={next} className={styles.back}><ArrowLeft size={16}/>Back to exploring</Link></header>
+  return <><Header/><main className="dh-shell" id="main">
     <section className={styles.card} aria-labelledby="account-title">
-      <div className={styles.mark} aria-hidden="true"><Heart size={26}/></div>
+      <Link href={next} className="dh-back"><ArrowLeft size={18} aria-hidden="true"/>Back to homes</Link>
       <h1 id="account-title">{sent ? "Check your inbox" : recover ? "Reset your password" : signup ? "Create your account" : "Welcome back"}</h1>
       <p className={styles.intro}>{sent ? recover ? <>If <strong>{email}</strong> has an account, you’ll receive a reset link. Open it in this browser.</>
         : <>Check <strong>{email}</strong> for a confirmation link. Open it in this browser to finish signing up.</>
         : recover ? "Enter your account email to request a reset link."
-        : save ? "Sign in to save this property to your shortlist." : "Save the homes you like and revisit them on any device."}</p>
+        : save ? "Sign in to save this home." : "Keep the homes you like and open them on any device."}</p>
       {!sent && !signedIn && <form onSubmit={submit} className={styles.form}>
         <label htmlFor="account-email">Email address</label>
         <input id="account-email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/>
@@ -113,11 +112,11 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
       {sent && <div>{error && <p className={styles.error} role="alert">{error}</p>}
         {resent ? <p role="status">Another link was requested.</p> :
           <button className={styles.switch} type="button" disabled={busy} onClick={resend}>{busy ? "Sending…" : "Request another link"}</button>}</div>}
-      {signedIn && <Link href={next} className={styles.switch}>Continue exploring</Link>}
-      {!signedIn && <div className={styles.footer}>{sent || recover ? "Ready to continue?" : signup ? "Already have an account?" : "New to Deephome?"}{" "}
+      {signedIn && <Link href={next} className={styles.switch}>Continue to DeepHome</Link>}
+      {!signedIn && <div className={styles.footer}>{sent || recover ? "Ready to continue?" : signup ? "Already have an account?" : "New to DeepHome?"}{" "}
         <button className={styles.switch} type="button" disabled={busy} onClick={()=>{
           setSignup(sent || recover ? false : !signup); setRecover(false); setSent(false); setResent(false); setError(""); setPassword(""); setShowPassword(false);
         }}>{sent || signup || recover ? "Sign in" : "Create an account"}</button></div>}
     </section>
-  </main>;
+  </main><Footer/></>;
 }

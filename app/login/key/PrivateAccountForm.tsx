@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Copy, KeyRound } from "lucide-react";
-import { Brand } from "@/components/discovery/SiteChrome";
+import { ArrowLeft, Check, Copy } from "lucide-react";
+import { Header, Footer } from "@/components/discovery/SiteChrome";
 import { credentialsFromPrivateKey } from "@/lib/private-account";
 import { loginUrl } from "@/lib/account-navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -54,7 +54,7 @@ export function PrivateAccountForm({signup,next,save}:Props) {
       setSignedIn(true); setIssued(""); setTyped("");
       if (save) {
         try { await saveHome(client,data.session.user.id,save); }
-        catch { setError("You’re signed in. Return to the property and select the heart to save it."); return; }
+        catch { setError("You’re signed in. Return to the home and select the heart to save it."); return; }
       }
       window.location.replace(next);
     } catch (failure) {
@@ -69,15 +69,14 @@ export function PrivateAccountForm({signup,next,save}:Props) {
     catch { setError("Select the key and copy it manually."); }
   }
 
-  return <main className={styles.page}>
-    <header className={styles.header}><Brand/><Link className={styles.back} href={emailPath}><ArrowLeft size={16}/>Use email</Link></header>
+  return <><Header/><main className="dh-shell" id="main">
     <section className={styles.card} aria-labelledby="private-title">
-      <div className={styles.mark} aria-hidden="true"><KeyRound size={25}/></div>
+      <Link className="dh-back" href={emailPath}><ArrowLeft size={18} aria-hidden="true"/>Use email instead</Link>
       <h1 id="private-title">{issued ? "Save your sign-in key" : signup ? "Create a private account" : "Sign in with your key"}</h1>
-      <p className={styles.intro}>{issued ? "Keep this key in your password manager before continuing. Anyone with it can open your account. Deephome can’t replace a lost key." : signup ? "Save homes across devices with one private key. You can get started immediately, without an email address." : "Enter the key you saved when you created your private account."}</p>
+      <p className={styles.intro}>{issued ? "Keep this key in your password manager before continuing. Anyone with it can open your account. DeepHome can’t replace a lost key." : signup ? "Save homes across devices with one private key. You can get started immediately, without an email address." : "Enter the key you saved when you created your private account."}</p>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {!client && <p role="alert" className={styles.error}>Accounts are temporarily unavailable. Try again shortly.</p>}
-      {signedIn ? <Link href={next} className={styles.switch}>Continue exploring</Link>
+      {signedIn ? <Link href={next} className={styles.switch}>Continue to DeepHome</Link>
         : signup && !issued ? <button type="button" className={styles.submit+" "+styles.full} onClick={issueKey} disabled={busy || !client}>{busy ? "Creating account…" : "Create private account"}</button>
         : <form className={styles.form} onSubmit={enter}>
           <label htmlFor="private-key">{issued ? "Your sign-in key" : "Sign-in key"}</label>
@@ -88,5 +87,5 @@ export function PrivateAccountForm({signup,next,save}:Props) {
         </form>}
       {!issued && !signedIn && <div className={styles.footer}><Link className={styles.switch} href={"/login/key?"+options} key={signup ? "login":"create"}>{signup ? "Already have a key? Sign in" : "Create a private account"}</Link></div>}
     </section>
-  </main>;
+  </main><Footer/></>;
 }
