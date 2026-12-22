@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { ArrowUp, Search } from "lucide-react";
 import { interpret } from "@/src/catalog/interpret";
 import type { Span } from "@/src/catalog/trace";
+import { hasWish, toggleWish, type Wish } from "@/src/catalog/wishes";
 import { Marked } from "./Marked";
 
 const LIMIT = 350;
@@ -11,8 +12,8 @@ const LIMIT = 350;
  * The one place to say what you want. A copy of the sentence sits under the textarea: it sizes the field and
  * carries the marks, so the text, caret and input method all stay native.
  */
-export function Composer({ sentence, spans, cities, pending, onSubmit }: {
-  sentence: string; spans: Span[]; cities: string[]; pending: boolean; onSubmit: (sentence: string) => void;
+export function Composer({ sentence, spans, cities, pending, wishes, onSubmit }: {
+  sentence: string; spans: Span[]; cities: string[]; pending: boolean; wishes: Wish[]; onSubmit: (sentence: string) => void;
 }) {
   const [text, setText] = useState(sentence);
   useEffect(() => setText(sentence), [sentence]);
@@ -58,6 +59,11 @@ export function Composer({ sentence, spans, cities, pending, onSubmit }: {
         <button type="submit" className="dh-send" aria-label="Search homes" aria-busy={pending}><ArrowUp size={22} aria-hidden="true"/></button>
       </div>
     </form>
+    {wishes.length > 0 && <div className="dh-wishes" role="group" aria-label="Add to your description">
+      {wishes.map(({ object, words }) => <button key={object} type="button" aria-pressed={hasWish(text, words)} onClick={() => setText(toggleWish(text, words).slice(0, LIMIT))}>
+        <img src={`/objects/${object}.webp`} width={320} height={320} alt=""/><span>{words.charAt(0).toUpperCase() + words.slice(1)}</span>
+      </button>)}
+    </div>}
     {away && <button type="button" className="dh-dock" onClick={() => field.current?.focus()}><Search size={18} aria-hidden="true"/>{sentence ? "Change search" : "Search"}</button>}
   </>;
 }

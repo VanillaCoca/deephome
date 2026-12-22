@@ -3,15 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
-import type { Example } from "@/src/catalog/examples";
 import { interpret } from "@/src/catalog/interpret";
 import type { NearMiss } from "@/src/catalog/relax";
 import type { FoundHome, HomeSearch } from "@/src/catalog/search";
+import type { Wish } from "@/src/catalog/wishes";
 import { useFavorites } from "@/lib/useFavorites";
-import { Camila } from "./Camila";
 import { Composer } from "./Composer";
 import { FilterDialog } from "./FilterDialog";
-import { Marked } from "./Marked";
 import { PropertyRow } from "./PropertyCard";
 import { checkedLabel, featureLabel, number, plural } from "./presentation";
 
@@ -19,7 +17,7 @@ type Values = Record<string, string>;
 const address = (params: URLSearchParams) => params.size ? `/?${params}` : "/";
 const CITIES_SHOWN = 5;
 
-export function Explorer({ search, searching, data, misses, examples }: { search: string; searching: boolean; data: HomeSearch; misses: NearMiss[]; examples: Example[] }) {
+export function Explorer({ search, searching, data, misses, wishes }: { search: string; searching: boolean; data: HomeSearch; misses: NearMiss[]; wishes: Wish[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -71,7 +69,7 @@ export function Explorer({ search, searching, data, misses, examples }: { search
       from={address(params)} withCity={!data.city || data.mixed} withOffer={withOffer} named={data.mixed}/>)}
   </ul>;
 
-  const composer = <Composer sentence={sentence} spans={data.spans} cities={cities} pending={pending} onSubmit={ask}/>;
+  const composer = <Composer sentence={sentence} spans={data.spans} cities={cities} pending={pending} wishes={wishes} onSubmit={ask}/>;
   const openFilters = () => dialog.current?.showModal();
   const tools = <div className="dh-tools">
     {listed.total > 1 && asked !== "directory" && (searching || current("sort")) && <label className="dh-sort"><span className="sr-only">Sort by</span>
@@ -94,13 +92,9 @@ export function Explorer({ search, searching, data, misses, examples }: { search
     const openCities = data.coverage.filter(row => row.available).sort((a, b) => b.available - a.available || a.city.localeCompare(b.city));
     return <main id="main">
       <section className="dh-mint dh-welcome"><div className="dh-shell">
+        <img src="/objects/camila.webp" width={560} height={560} alt=""/>
         <h1>Describe the home you want</h1>
         {composer}
-        {examples.length > 0 && <ul className="dh-examples" aria-label="Examples with homes available today">{examples.map(example => <li key={example.sentence}>
-          <Link href={address(new URLSearchParams({ q: example.sentence }))} lang={example.lang}><Marked text={example.sentence} spans={example.spans}/></Link>
-          <span>{plural(example.count, "home", "homes")}</span>
-        </li>)}</ul>}
-        <Camila/>
       </div></section>
       <section className="dh-shell" aria-labelledby="available" aria-busy={pending}>
         <header className="dh-section-head"><div>

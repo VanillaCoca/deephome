@@ -25,8 +25,11 @@
   --display: clamp(40px, 5.4vw, 76px);
 
   --panel: 24px;
-  --quick: 160ms ease-out;
-  --arrive: 420ms cubic-bezier(.2, .7, .2, 1);
+  --ease: cubic-bezier(.23, 1, .32, 1);
+  --spring: linear(0, .186 10%, .465 20%, .682 30%, .822 40%, .905 50%, .951 60%, .975 70%, .988 80%, .995 90%, 1);
+  --quick: 160ms ease;
+  --press: 160ms var(--ease);
+  --arrive: 320ms var(--ease);
 
   /* The latin files hold no Chinese, so each voice names its Chinese counterpart. */
   --serif: var(--font-newsreader), "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, Georgia, serif;

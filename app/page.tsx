@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { exampleSearches } from "@/src/catalog/examples";
 import { nearMisses } from "@/src/catalog/relax";
 import { searchHomes } from "@/src/catalog/search";
+import { availableWishes } from "@/src/catalog/wishes";
 import { Explorer } from "@/components/discovery/Explorer";
 import { Header, Footer } from "@/components/discovery/SiteChrome";
 
@@ -37,5 +37,5 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   const searching = isSearch(params);
   const misses = searching ? nearMisses(params) : [];
   params.set("limit", searching ? "20" : "12");
-  return <><Header onMint={!searching}/><Explorer search={search} searching={searching} data={searchHomes(params)} misses={misses} examples={searching ? [] : exampleSearches()}/><Footer/></>;
+  return <><Header onMint={!searching}/><Explorer search={search} searching={searching} data={searchHomes(params)} misses={misses} wishes={searching ? [] : availableWishes()}/><Footer/></>;
 }

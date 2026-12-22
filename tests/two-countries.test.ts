@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../src/catalog/search";
 import { nearMisses } from "../src/catalog/relax";
-import { exampleSearches } from "../src/catalog/examples";
+import { availableWishes } from "../src/catalog/wishes";
 import { isAvailable } from "../src/catalog/offer";
 import { fullPriceLabel, layoutLabel, priceLabel, rowNotes, rowTerms } from "../components/discovery/presentation";
 import type { PropertyRecord } from "../src/catalog/types";
@@ -79,13 +79,10 @@ test("rows say who can rent, by when, and that a waiting list is not a vacancy",
   assert.deepEqual(rowTerms(home("c", { features: ["Subsidized rent", "Balcony"] })), ["Subsidized rent"]);
 });
 
-test("examples come from more than one city and never from a waiting list", () => {
-  const { listed } = open([...[1, 2, 3].map(n => boston(`b${n}`)), home("e1", { features: ["Fenced yard", "Pet-friendly", "Parking"] }), home("w", { city: "Lynn", availability: "waitlist" })]);
-  const sentences = exampleSearches(listed).map(e => e.sentence);
-  assert.deepEqual(sentences.slice(0, 2), ["Two bedrooms in Boston under $1,500", "A place for a dog, with a yard, in Edmonton"]);
-  assert.equal(sentences[2], "埃德蒙顿两房，有车位");
-  assert.ok(!sentences.some(s => s.includes("Lynn")));
-  assert.deepEqual(exampleSearches(catalog([home("w", { availability: "waitlist" })])), []);
+test("objects on the home page follow the available homes and ignore waiting lists", () => {
+  const { listed } = open([boston("b1", { features: ["Elevator"] }), home("e1", { features: ["Fenced yard", "Pet-friendly"] }), home("w", { features: ["Balcony"], availability: "waitlist" })]);
+  assert.deepEqual(availableWishes(listed).map(wish => wish.object), ["bed", "dog", "yard"]);
+  assert.deepEqual(availableWishes(catalog([home("w", { availability: "waitlist" })])), []);
 });
 
 const block = boston("block", {
