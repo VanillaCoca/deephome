@@ -74,7 +74,10 @@ test("available homes and directory buildings are counted and listed apart", () 
   const params = new URLSearchParams({ q: "two bedrooms", limit: "100" });
   const both = searchProperties(params);
   const apart = searchHomes(params);
-  assert.equal(apart.available.total + apart.directory.total, both.total);
+  // Every match is an available home, a waiting list or a directory building, and never two of them.
+  assert.equal(apart.available.total + apart.waitlist.total + apart.directory.total, both.total);
+  assert.ok(apart.available.results.every(p => p.availability !== "waitlist"));
+  assert.ok(apart.waitlist.results.every(p => p.availability === "waitlist"));
   assert.ok(apart.available.results.every(p => p.status !== "housing-directory"));
   assert.ok(apart.directory.results.every(p => p.status === "housing-directory"));
   assert.equal(searchHomes(new URLSearchParams({ q: "two bedrooms", status: "housing-directory" })).available.total, 0);
