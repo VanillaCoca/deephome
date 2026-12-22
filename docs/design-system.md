@@ -1,73 +1,80 @@
 # DeepHome design system
 
-Shared by `deephome-website` and this app. Change it in both places together.
+Shared by the product and `deephome-website`. Change it in both places together. It replaces the mint field and the serif
+of December 2026: the owner asked for black and white, BoardUI's way of building, and a sparing accent.
 
 ## The idea
 
-People describe a home in a sentence. DeepHome shows which words it understood and which homes satisfy them.
-So the interface has two voices:
+A calm grey tray, white cards, black type. The only drawings are real plans of real streets, black on white like an
+architect's figure-ground. Because everything else is quiet, one touch of colour can carry meaning.
 
-- **A person's words** are set in the serif (Newsreader): the search sentence, page titles, empty states.
-- **Facts** are set in the sans (Instrument Sans): prices, addresses, counts, sources, controls.
+**Mint (`#9deacb`) means "yours".** It marks the home that is being talked about in its plan, the words DeepHome
+understood, the best pick's dot in the trade-off, and nothing else. Not buttons, not links, not backgrounds, not charts, not
+hover. If a screen shows mint in more than two places, take one away.
 
-**Mint green is the main colour.** The first screen of each home page is one flat mint field from edge to edge,
-with ink type and a white composer on it. Everything after it is quiet paper, so mint always means "DeepHome speaks here":
+## Base: BoardUI
 
-- the opening field, and one closing field on the website. The sentence and the composer stand in its middle, like the first page of an AI assistant;
-- primary buttons and the send button (on a mint field they are ink instead);
-- the **mark**, a flat highlight behind the words that were understood (0.08em 0.2em padding, 0.2em radius,
-  `box-decoration-break: clone`). On a mint field the mark is white.
+`styles/theme.css`, `styles/typography.css` and `utils/cx.ts` come from BoardUI (free, MIT). Grey text is darker than BoardUI ships it, so that small print reaches 4.5 to 1 on every surface. Its rules apply:
 
-## Tokens
+- **Semantic tokens only**: `text-text-primary`, `bg-background-secondary-default`, `border-border-button-default`… Never raw
+  palette classes, hex or `dark:` colours in components.
+- **Type utilities only**: `text-body-medium`, `text-title-2-medium`… Inter everywhere, figures with `tabular-nums`. The large
+  sizes (`text-display-*`, `text-large-title-*`) are for one line per page, tracking as BoardUI sets it.
+- Page ground `bg-background-full`. Trays `bg-background-secondary-default`. Cards `bg-background-primary-default` with
+  `rounded-3xl` and a hairline or `shadow-card`, never both heavy. Controls are `rounded-full` or BoardUI's own radius.
+- Merge classes with `cx()`. Icons from `@remixicon/react` as components.
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--paper` | `#fbfbf9` | page ground |
-| `--paper-2` | `#f2f4ef` | quiet panels, inputs at rest, hover |
-| `--paper-3` | `#e5e9e1` | pressed, skeletons |
-| `--ink` | `#16201b` | all running text, on paper and on mint; buttons on a mint field |
-| `--ink-2` | `#55615a` | secondary notes only (passes AA on every paper) |
-| `--mint` | `#9deacb` | the main colour: opening field, primary buttons, the mark |
-| `--mint-2` | `#7fdcb6` | hover and pressed mint |
-| `--mint-3` | `#e3f8ee` | selected or quiet mint surfaces |
-| `--green` | `#0e4b38` | links, focus ring, selected state |
-| `--danger` | `#9d2840` | errors |
+Our changes, all in `styles/deephome.css` after the BoardUI imports:
 
-- Type sizes: 13, 16, 20, 28 and one display size, `clamp(40px, 5.4vw, 76px)`. Nothing under 13px. No sixth size.
-- Serif: weight 400, tracking -0.02em, leading 1.05 to 1.15, `font-optical-sizing: auto`. Sans: 400 to 550, tracking -0.01em, leading 1.5.
-- Numbers use `font-variant-numeric: tabular-nums` wherever they line up.
-- Radius: controls are fully round; panels, photographs and the composer are 24px (16px on phones). Nothing else.
-- Separate with space or a paper step. A hairline (`#dfe4db`) is allowed only between rows of a list.
-- No shadows at rest, no gradients, no glass, no icon tiles, no badges with borders.
+- The **accent ramp is neutral**: `--color-accent-50` to `-950` are the neutral steps, 500 to 600 near black, so primary
+  buttons, focus rings, selected tabs, switches and sliders are black. In dark mode they invert.
+- `--mint: #9deacb`, `--mint-ink: #0e4b38` (type on mint). They are not part of any ramp.
+- Status colours only for real states: errors red. Availability and rank are words, not colours.
 
-## Pictures
+Dark mode follows the system and must work everywhere, plans included.
 
-- The things people ask for are small real objects: a bed, a desk, a dog, a car. They are path traced in soft daylight, stand on
-  transparency with their own shadow, and never move by themselves. Sources: `films/scenes/objects.mjs` in the website repository.
-- Camila is always a still, small, seen from three quarters. She never turns, waves, blinks or follows anyone.
-- Photographs and footage are shown as they are. No film of our own making plays by itself.
+## Components, and where they go
+
+Use the installed source and take away what is not needed. Do not write a lookalike.
+
+| Need | Component |
+| --- | --- |
+| Buttons, icon buttons, chips, tabs, tooltips, dropdowns, popovers, modals, switches, sliders, number fields, skeletons, toasts | BoardUI base |
+| Choosing a country and region | BoardUI `popover` with `combobox` or `search-field` and its menu rows |
+| Working (before and while a sentence is read) | BoardUI `agent-thinking` (`wave`), `composer-loader` round the field |
+| What the engine did | BoardUI `agent-log` rows, driven by real events through `revealed`, folded into "Checked 502 homes" when done |
+| The reply | Beautiful UI `stream-text` |
+| A better lever | Beautiful UI `recommendation-card`, with `value-pill` and `entity-chip` inside the sentence |
+| The one question | Beautiful UI `agent-ask` |
+| Sign in | BoardUI `auth-card`, `social-button`, `input-otp` |
+
+Only free BoardUI items. This repository is public, and Pro source must never be in it. Each copied file says where it comes
+from and its licence in the first line. Beautiful UI brings its own tokens (`foundation.css`): map its names to BoardUI's
+tokens instead of shipping a second palette.
+
+## The plan
+
+The signature. `components/plan` draws a `Plan` as SVG.
+
+- Ground is the card itself. Other buildings are near black, the home's own building is mint. Shadows are a light neutral
+  under the buildings. Green and water are the two lightest neutrals, roads are gaps with a hairline, rail is dashed.
+- Small plans (in cards and rows) stand still at 10:00 on 21 March. Large ones move with the hour the person drags.
+- North is up. A small tick says so on large plans. Attribution to OpenStreetMap or Overture is always reachable.
+- No plan means no picture: show the facts alone, never a stand-in.
 
 ## Motion
 
-Studied on Airbnb, Claude and Cursor on 22 December 2026: hardly any film, almost every change done in under 300ms, only opacity and
-transform. Before adding a movement, say what it explains. "It looks nice" is not an answer.
+BoardUI's language (`references/motion.md` in its skill):
 
-| What | How | Why |
-| --- | --- | --- |
-| Press | scale .97, 160ms `--ease` | the control heard you |
-| Hover, only with a real pointer | object rises 5px, 450ms `--spring`; colour 160ms | shows what can be picked up |
-| A word is understood | its mark fades in, 200ms | ties the word to the condition |
-| New rows | opacity and 8px, 320ms, 40 to 60ms apart | the answer is new |
-| A section on the website | opacity and 12px, 600ms, once | reading order |
-| The model home | six stills from one camera fade one after another, 1s each, once | a sentence becomes a home |
+- Hover and press are colour steps in 150ms. Buttons never shrink.
+- Things condense into place: opacity, scale .95 and 2px of blur, 150 to 300ms ease-out. They leave faster than they come.
+- The capsule grows and shrinks as one object: a layout spring, stiffness 420, damping 38, no bounce.
+- Homes glide to their new place in the list with the same spring. New ones condense in, 40ms apart, at most six.
+- Numbers change with a short crossfade. They do not count up.
+- Text streams by words. Working labels shimmer. Nothing else loops.
+- `prefers-reduced-motion` keeps the fades and drops the travel.
 
-- `--ease` is `cubic-bezier(.23, 1, .32, 1)`, `--spring` is a critically damped spring without bounce.
-- Nothing loops except real footage and a button that is waiting for an answer. Nothing pops in from zero, slides across the page, or holds the scroll.
-- `prefers-reduced-motion` shows the finished state at once.
+## Words
 
-## Honesty rules
-
-- A record is **available** only when its publisher says so today. A building in a public directory is a **directory record** and is never mixed into available homes.
-- Never fill a missing photo with a stock picture, a map screenshot or a decorative plate. No photo means a text row.
-- Unknown price reads "Price on request from the publisher", never "—" or 0.
-- Every record names its publisher and the date it was checked.
+Sentence case. Short, plain, exact. Say what a number is made of. "Estimate" when it is one. No exclamation marks, no emoji.
+Prices always carry their currency, and "a month" where it applies. Unknown is written as "not stated".

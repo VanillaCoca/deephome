@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { RiEyeLine, RiEyeOffLine, RiKey2Line } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
+import { AuthCard, Entry, inline, Problem, Wide } from "@/components/pages/AuthCard";
+import { PageLink } from "@/components/pages/Page";
 import { createClient } from "@/lib/supabase/client";
 import { saveHome } from "@/lib/saved-homes";
-import styles from "./account.module.css";
 
 interface Props { next: string; save: string | null; initialSignUp: boolean; failedLink: boolean; }
 
@@ -86,37 +87,35 @@ export function AccountForm({ next, save, initialSignUp, failedLink }: Props) {
     } finally { setBusy(false); }
   }
 
-  return <><Header/><main className="dh-shell" id="main">
-    <section className={styles.card} aria-labelledby="account-title">
-      <Link href={next} className="dh-back"><ArrowLeft size={18} aria-hidden="true"/>Back to homes</Link>
-      <h1 id="account-title">{sent ? "Check your inbox" : recover ? "Reset your password" : signup ? "Create your account" : "Welcome back"}</h1>
-      <p className={styles.intro}>{sent ? recover ? <>If <strong>{email}</strong> has an account, you’ll receive a reset link. Open it in this browser.</>
-        : <>Check <strong>{email}</strong> for a confirmation link. Open it in this browser to finish signing up.</>
-        : recover ? "Enter your account email to request a reset link."
-        : save ? "Sign in to save this home." : "Keep the homes you like and open them on any device."}</p>
-      {!sent && !signedIn && <form onSubmit={submit} className={styles.form}>
-        <label htmlFor="account-email">Email address</label>
-        <input id="account-email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/>
-        {!recover && <><label htmlFor="account-password">Password</label>
-        <div className={styles.password}><input id="account-password" type={showPassword ? "text" : "password"} required
-          minLength={signup ? 10 : 1} maxLength={512} autoComplete={signup ? "new-password" : "current-password"} value={password} onChange={e=>setPassword(e.target.value)}/>
-          <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}
-            onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div>
-        {signup ? <small>Use at least 10 characters.</small> : <button className={styles.forgot} type="button" disabled={busy}
-          onClick={()=>{ setRecover(true); setError(""); setPassword(""); }}>Forgot password?</button>}</>}
-        {(error || !client) && <p className={styles.error} role="alert">{error || "Accounts are temporarily unavailable. Please try again shortly."}</p>}
-        <button className={styles.submit} disabled={busy || !client}>{busy ? "Please wait…" : recover ? "Send reset link" : signup ? "Create account" : "Sign in"}</button>
-      </form>}
-      {!sent && !signedIn && !recover && <Link href={"/login/key?"+keyParams} className={styles.alternative}><KeyRound size={17}/>{signup ? "Create an account without email" : "Use a private sign-in key"}</Link>}
-      {signedIn && error && <p className={styles.error} role="alert">{error}</p>}
-      {sent && <div>{error && <p className={styles.error} role="alert">{error}</p>}
-        {resent ? <p role="status">Another link was requested.</p> :
-          <button className={styles.switch} type="button" disabled={busy} onClick={resend}>{busy ? "Sending…" : "Request another link"}</button>}</div>}
-      {signedIn && <Link href={next} className={styles.switch}>Continue to DeepHome</Link>}
-      {!signedIn && <div className={styles.footer}>{sent || recover ? "Ready to continue?" : signup ? "Already have an account?" : "New to DeepHome?"}{" "}
-        <button className={styles.switch} type="button" disabled={busy} onClick={()=>{
-          setSignup(sent || recover ? false : !signup); setRecover(false); setSent(false); setResent(false); setError(""); setPassword(""); setShowPassword(false);
-        }}>{sent || signup || recover ? "Sign in" : "Create an account"}</button></div>}
-    </section>
-  </main><Footer/></>;
+  const start = !sent && !recover;
+  return <AuthCard back={{ href: next, label: "Back to homes" }}
+    title={sent ? "Check your inbox" : recover ? "Reset your password" : signup ? "Create your account" : "Welcome back"}
+    description={sent ? recover ? <>If <Address>{email}</Address> has an account, you’ll receive a reset link. Open it in this browser.</>
+      : <>Check <Address>{email}</Address> for a confirmation link. Open it in this browser to finish signing up.</>
+      : recover ? "Enter your account email to request a reset link."
+      : save ? "Sign in to save this home." : "Keep the homes you like and open them on any device."}
+    foot={!signedIn && <>{sent || recover ? "Ready to continue?" : signup ? "Already have an account?" : "New to DeepHome?"}{" "}
+      <button className={inline} type="button" disabled={busy} onClick={()=>{
+        setSignup(sent || recover ? false : !signup); setRecover(false); setSent(false); setResent(false); setError(""); setPassword(""); setShowPassword(false);
+      }}>{sent || signup || recover ? "Sign in" : "Create an account"}</button></>}>
+    {!sent && !signedIn && <form onSubmit={submit} className="flex flex-col gap-4">
+      <Entry id="account-email" label="Email address" type="email" maxLength={254} autoComplete="username" value={email} onChange={setEmail} error="Enter your full email address, such as name@example.com."/>
+      {!recover && <Entry id="account-password" key={signup ? "new" : "current"} label="Password" type={showPassword ? "text" : "password"}
+        minLength={signup ? 10 : 1} maxLength={512} autoComplete={signup ? "new-password" : "current-password"} value={password} onChange={setPassword}
+        hint={signup ? "Use at least 10 characters." : undefined} error={signup ? "Use at least 10 characters." : "Enter your password."}
+        trailing={<Button variant="ghost" size="small" iconOnly leadingIcon={showPassword ? RiEyeOffLine : RiEyeLine} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}
+          className="-me-1 bg-transparent text-text-secondary" onClick={()=>setShowPassword(v=>!v)}/>}/>}
+      {start && !signup && <button className={inline + " self-end"} type="button" disabled={busy}
+        onClick={()=>{ setRecover(true); setError(""); setPassword(""); }}>Forgot password?</button>}
+      {(error || !client) && <Problem>{error || "Accounts are temporarily unavailable. Please try again shortly."}</Problem>}
+      <Wide type="submit" disabled={busy || !client}>{busy ? "Please wait…" : recover ? "Send reset link" : signup ? "Create account" : "Sign in"}</Wide>
+    </form>}
+    {start && !signedIn && <PageLink variant="secondary" href={"/login/key?"+keyParams} className="-mt-1.5 h-11 w-full gap-1.5"><RiKey2Line aria-hidden className="size-[18px]"/>{signup ? "Create an account without email" : "Use a private sign-in key"}</PageLink>}
+    {signedIn && error && <Problem>{error}</Problem>}
+    {sent && <>{error && <Problem>{error}</Problem>}
+      {resent ? <p role="status" className="text-body-regular text-text-secondary">Another link was requested.</p>
+        : <Wide variant="secondary" disabled={busy} onClick={resend}>{busy ? "Sending…" : "Request another link"}</Wide>}</>}
+    {signedIn && <Link href={next} className={inline + " self-start"}>Continue to DeepHome</Link>}
+  </AuthCard>;
 }
+const Address = ({ children }: { children: string }) => <strong className="text-body-medium break-all text-text-primary">{children}</strong>;

@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { Notice } from "@/components/pages/Page";
 
 export default function ListingNotFound() {
-  return <><Header/><main className="dh-shell dh-page" id="main"><h1>This home is no longer listed</h1><p className="dh-explain">DeepHome removes a home once its publisher does, or when it has not been checked for a few days.</p><Link className="dh-primary" href="/">See available homes</Link></main><Footer/></>;
+  return <Notice title="This home is no longer listed" action="See homes available today">Its publisher took it down, or we could not confirm that it is still available. DeepHome only keeps homes it can check.</Notice>;
 }

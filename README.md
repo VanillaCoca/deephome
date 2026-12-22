@@ -1,34 +1,47 @@
-# Deephome
+# DeepHome
 
-[Open Deephome](https://app.deephome.ca) · [中文](./README.zh-CN.md)
+[Open DeepHome](https://app.deephome.ca) · [中文](./README.zh-CN.md)
 
-Search Canadian housing in everyday language, inspect the publisher's evidence, and save properties to your account. The public catalog combines advertised rentals, municipal sales and housing directories. Directory buildings have a distinct status because a building directory does not report vacancies.
+Say what you want from a home. DeepHome works out what would really give you that, what it costs, and which homes available today have it.
 
-## Try a search
+People search with filters that are guesses. Someone who wants a bright home asks for big windows, but a big window on the dark side stays dark. DeepHome reads the wish behind the words, measures it, and weighs everything against the budget.
 
-- `Two bedrooms under $1,600 in Edmonton` checks published rent and available layouts.
-- `Co-ops near transit in Toronto` matches housing co-ops with a rapid-transit station within one kilometre. Each match names the station and gives its straight-line distance.
-- `Near Queen Elizabeth Park in Vancouver` measures distance to the named location in the municipal parks dataset.
-- `多伦多两房靠近地铁` combines location, a two-bedroom layout and the transit preference.
+## Try it
 
-Use the status and amenity filters to refine results. Source links, record dates, eligibility, and published price units travel with the property. Register with email and password, or create a private account with a randomly issued sign-in key. The key works across devices and must be kept in a password manager. Both account types use Supabase Auth and row-level security for saved properties.
+- `Big windows, 2 rooms, under 12 000 kr` is ranked by hours of direct sun on each side of the building.
+- `Quiet, and 30 minutes to KTH` uses distance to big roads and rail, and real timetables for a weekday morning.
+- `两个人和一只狗，想要阳台，预算一万五` works the same way.
+- `What does a balcony cost?` is answered from today's rents, or not at all when the data cannot tell.
+
+Every condition shows how many homes it rules out. Every search stays in the conversation, so you can go back to it. Homes come from public housing agencies and city programmes in several countries, with a link to the publisher and the date of the last check. The [sources page](https://app.deephome.ca/sources) explains each source and calculation.
 
 ## Development
 
-The navigation wordmark, favicon, social image, and mint palette come from the [DeepHome brand website](https://github.com/VanillaCoca/deephome-website/tree/0916e2071552fc24487734324e8e44e671c4ca64/assets).
+Use Node.js 22 or 24. Run `npm ci`, then `npm run dev`. Search needs no key and no server: the engine runs in the browser on the files in `public/markets`.
 
-Use Node.js 22 or 24. Run `npm ci`, then `npm run dev`. Copy the public URL and publishable key of your Supabase project into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Apply the migrations in `supabase/migrations` and allow your site's `/auth/callback` redirect in Supabase Auth. The search catalog works without service credentials.
+For accounts, copy the public URL and publishable key of your Supabase project into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Apply the migrations in `supabase/migrations` and allow your site's `/auth/callback` redirect in Supabase Auth. For private accounts, deploy the included `private-signup` Edge Function after the migrations.
 
-For the optional private-account flow, deploy the included `private-signup` Supabase Edge Function after applying the database migrations. It uses managed server-side Auth credentials to issue a private account, with atomic limits on account creation. The browser signs in through the regular password endpoint using credentials derived from the private key.
+For the optional model, set `AWS_BEDROCK_API_KEY` and `AWS_REGION`, and `BEDROCK_MODEL_ID` to change the model. It helps signed-in people with words the engine does not know. Without it the engine reads and answers everything itself.
 
-Run `npm test`, `npm run typecheck`, and `npm run build` before publishing. The original intent-engine experiments and their sample fixtures remain available under the `demo` and `eval` scripts.
+Run `npm run typecheck`, `npm test` and `npm run build` before publishing. `npx tsx eval/engine.ts` measures how well sentences are read, compares the engine with plain filters, and times it.
 
-## Catalog and search
+## Where things are
 
-The production search service is `src/catalog/search.ts`. It translates English, Chinese and French housing phrases into budget, tenure, layout, feature and location conditions. Preferences such as “ideally with parking” change ranking. Results explain which reported feature or measured distance satisfied the query. Unpublished prices and missing features never satisfy a corresponding price cap or required feature. Where a record publishes a price for each layout, one layout has to meet both the size and the budget.
+| Path | What it holds |
+| --- | --- |
+| `docs/product.md` | What the product does and why. Start here |
+| `docs/design-system.md` | How it looks and moves |
+| `src/engine` | Words to a brief, a brief to a decision. `types.ts` is the contract between data, engine and interface |
+| `src/sun` | Where the sun is, what stands in front of it, and the hours each side of a building gets |
+| `scripts/markets` | The daily job that builds one file per region. Its README explains how to add one |
+| `public/markets` | The homes, what was measured around them, travel times, and the drawings of their blocks |
+| `components/search`, `components/plan` | The interface and the drawings |
+| `components/base`, `components/application`, `components/foundations`, `styles` | [BoardUI](https://www.boardui.com) free components, MIT |
+| `components/beautiful` | Components from [Beautiful UI](https://www.beautifului.dev), MIT |
+| `src/catalog`, `scripts/catalog` | The first Canadian catalogue and its daily job. It feeds the Edmonton region, old saved homes and `GET /api/search` |
 
-`src/catalog/interpret.ts` also returns `spans`: the words of the original sentence it understood, which the pages mark. `src/catalog/relax.ts` finds the single condition to drop when no home is available, and `src/catalog/wishes.ts` chooses the objects on the home page (a bed, a dog, a car…) that an available home can answer that day. Both run every search they offer, so neither starts one that cannot succeed.
+`src/intentEngine.ts` and the files beside it are the first experiments. The `demo` and `eval` scripts still run them.
 
-`GET /api/search` accepts `q`, `status` (`for-rent`, `for-sale`, `waitlist` or `housing-directory`), `city`, `feature`, `minBeds`, `maxPrice`, `sort`, `offset` and `limit`, and can be read from any origin. `total` covers every kind of record: use `availableCount` for homes someone can move into and `waitlistCount` for waiting lists. `statusCounts` counts records by tenure, waiting lists included. `GET /api/listing/{id}` returns one current source record. The server-rendered pages and API call the same search function.
+## API
 
-Install the pinned Python dependencies with `python -m pip install -r scripts/catalog/requirements.txt`, then run `python scripts/catalog/refresh.py` to refresh the property snapshot. Run `python scripts/refresh-places.py` to rebuild the Toronto and Vancouver proximity index. Both write the final snapshot only after validation. The public [data and photography page](https://app.deephome.ca/sources) links to publishers and licences.
+`GET /api/search` searches the Canadian catalogue: `q`, `status` (`for-rent`, `for-sale`, `waitlist` or `housing-directory`), `city`, `feature`, `minBeds`, `maxPrice`, `sort`, `offset` and `limit`. It can be read from any origin. `POST /api/chat` takes a sentence and a brief and answers with one JSON event per line, as described by `ChatEvent` in `src/engine/types.ts`.

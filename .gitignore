@@ -16,3 +16,6 @@ supabase/.temp/
 .env.production
 .vercel
 .env*
+
+# BoardUI MCP config (contains your license key)
+.mcp.json

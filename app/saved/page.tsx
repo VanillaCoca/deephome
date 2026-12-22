@@ -1,7 +1,7 @@
-import { Header, Footer } from "@/components/discovery/SiteChrome";
-import { SavedList } from "@/components/discovery/SavedList";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { Page } from "@/components/pages/Page";
+import { SavedList } from "@/components/pages/SavedList";
 
-export const metadata = { title: "Saved homes" };
-export default function SavedPage() {
-  return <><Header active="saved"/><main className="dh-shell dh-page" id="main"><h1>Saved homes</h1><SavedList/></main><Footer/></>;
-}
+export const metadata: Metadata = { title: "Saved homes" };
+export default function SavedPage() { return <Page><Suspense><SavedList/></Suspense></Page>; }

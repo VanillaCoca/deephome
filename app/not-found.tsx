@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { Notice } from "@/components/pages/Page";
 
 export default function NotFound() {
-  return <><Header/><main className="dh-shell dh-page" id="main"><h1>There is nothing at this address</h1><p className="dh-explain">The link may be old, or mistyped.</p><Link className="dh-primary" href="/">Search homes</Link></main><Footer/></>;
+  return <Notice title="There is nothing at this address">The link may be old or mistyped. If it led to a home, that home is no longer listed.</Notice>;
 }

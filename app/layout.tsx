@@ -1,23 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import "./globals.css";
-import "./discovery.css";
+import { Theme } from "@/components/pages/Theme";
+import "@/styles/globals.css";
 
-const newsreader = localFont({ src: "./fonts/newsreader-latin.woff2", weight: "200 800", variable: "--font-newsreader", adjustFontFallback: "Times New Roman" });
-const instrumentSans = localFont({ src: "./fonts/instrument-sans-latin.woff2", weight: "400 700", variable: "--font-instrument-sans" });
+const inter = localFont({ src: "./fonts/inter-latin.woff2", weight: "100 900", variable: "--font-inter", adjustFontFallback: "Arial" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.deephome.ca"),
-  title: { default: "DeepHome: describe the home you want", template: "%s | DeepHome" },
-  description: "Search for a home in your own words. DeepHome shows which words it understood, which available homes match, and who published each one.",
-  openGraph: {
-    siteName: "DeepHome",
-    images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "DeepHome" }],
-  },
+  title: { default: "DeepHome: say what home means to you", template: "%s | DeepHome" },
+  description: "Say what you want from a home. DeepHome works out what would actually give you that, what it costs, and which homes available today have it.",
+  openGraph: { siteName: "DeepHome", images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "DeepHome" }] },
 };
+export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#121212" }] };
 
-export const viewport: Viewport = { themeColor: "#fbfbf9" };
+/** Follows the system. It runs before the first paint, so a dark room never sees a white flash. */
+const theme = `(()=>{const m=matchMedia("(prefers-color-scheme: dark)"),f=()=>document.documentElement.classList.toggle("dark",m.matches);f();m.addEventListener("change",f)})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" className={`${newsreader.variable} ${instrumentSans.variable}`}><body>{children}</body></html>;
+  return <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: theme }}/></head>
+    <body><Theme/>{children}</body>
+  </html>;
 }

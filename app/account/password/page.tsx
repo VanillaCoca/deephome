@@ -2,10 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { AuthCard, Entry, inline, Problem, Wide } from "@/components/pages/AuthCard";
+import { PageLink } from "@/components/pages/Page";
 import { createClient } from "@/lib/supabase/client";
 import { isPrivateAccount } from "@/lib/private-account";
-import styles from "@/app/login/account.module.css";
 
 export default function PasswordPage() {
   const [client] = useState(createClient);
@@ -45,19 +45,14 @@ export default function PasswordPage() {
     } finally { setBusy(false); }
   }
 
-  return <><Header/><main className="dh-shell" id="main">
-    <section className={styles.card}>
-      <h1>{done ? "Password updated" : "Choose a new password"}</h1>
-      {!ready && <p role="status" className={styles.intro}>Checking your link…</p>}
-      {ready && !valid && <p className={styles.intro}>{privateAccount ? <>Your private account uses the sign-in key you saved. <Link href="/saved" className={styles.switch}>View your saved homes</Link>.</> : <>This link has expired. <Link href="/login" className={styles.switch}>Return to sign in</Link> to request another reset link.</>}</p>}
-      {done ? <p className={styles.intro}><Link href="/saved" className={styles.switch}>View your saved homes</Link></p> :
-        ready && valid && <form onSubmit={update} className={styles.form}>
-          <label htmlFor="new-password">New password</label>
-          <input type="password" id="new-password" required autoComplete="new-password" minLength={10} maxLength={512} value={password} onChange={e=>setPassword(e.target.value)}/>
-          <small>Use at least 10 characters.</small>
-          {error && <p role="alert" className={styles.error}>{error}</p>}
-          <button className={styles.submit} disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
-        </form>}
-    </section>
-  </main><Footer/></>;
+  return <AuthCard title={done ? "Password updated" : "Choose a new password"}
+    description={done ? "Use it the next time you sign in." : !ready ? "Checking your link…" : valid ? undefined
+      : privateAccount ? <>Your private account uses the sign-in key you saved. <Link href="/saved" className={inline}>View your saved homes</Link>.</>
+      : <>This link has expired. <Link href="/login" className={inline}>Return to sign in</Link> to request another reset link.</>}>
+    {done ? <PageLink href="/saved" className="h-11 w-full">View your saved homes</PageLink> : ready && valid && <form onSubmit={update} className="flex flex-col gap-4">
+      <Entry id="new-password" label="New password" type="password" autoComplete="new-password" minLength={10} maxLength={512} value={password} onChange={setPassword} hint="Use at least 10 characters." error="Use at least 10 characters."/>
+      {error && <Problem>{error}</Problem>}
+      <Wide type="submit" disabled={busy}>{busy ? "Saving…" : "Save password"}</Wide>
+    </form>}
+  </AuthCard>;
 }

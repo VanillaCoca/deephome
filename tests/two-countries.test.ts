@@ -1,10 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../src/catalog/search";
-import { nearMisses } from "../src/catalog/relax";
-import { availableWishes } from "../src/catalog/wishes";
-import { isAvailable } from "../src/catalog/offer";
-import { fullPriceLabel, layoutLabel, priceLabel, rowNotes, rowTerms } from "../components/discovery/presentation";
 import type { PropertyRecord } from "../src/catalog/types";
 
 const home = (id: string, more: Partial<PropertyRecord>): PropertyRecord => ({
@@ -32,11 +28,10 @@ test("a waiting list is never counted, listed or suggested as an available home"
   const list = api({ sort: "price-asc" });
   assert.deepEqual([list.total, list.availableCount, list.waitlistCount, list.results[2].id], [3, 2, 1, "wait"]);
   assert.equal(list.statusCounts["for-rent"], 3);
-  // Only a waiting list is under $1,000, so there is nothing available, and the way back leads to a real vacancy.
+  // Only a waiting list is under $1,000, so there is nothing available.
   const params = new URLSearchParams({ q: "Two bedrooms in Boston under $1,000" });
   assert.equal(listed.searchHomes(params).available.total, 0);
   assert.equal(listed.searchHomes(params).waitlist.total, 1);
-  assert.deepEqual(nearMisses(params, listed).map(({ label, count }) => [label, count]), [["Up to $1,500", 2]]);
 });
 
 test("a budget compares only with prices in the currency of the city asked for", () => {
@@ -53,36 +48,6 @@ test("a budget compares only with prices in the currency of the city asked for",
   assert.deepEqual(ids(anywhere.available), ["bos", "ma", "ns1", "ns2"]);
   assert.equal(anywhere.mixed, true);
   assert.equal(homes({ q: "Boston" }).mixed, false);
-});
-
-test("prices carry their own currency, and name it where a list mixes two", () => {
-  const usd = boston("a", { price: 1842, priceQualifier: "from" });
-  const cad = home("b", { price: 992 });
-  assert.equal(priceLabel(usd), "From $1,842/mo");
-  assert.equal(priceLabel(usd, true), "From US$1,842/mo");
-  assert.equal(priceLabel(cad, true), "CA$992/mo");
-  assert.equal(fullPriceLabel(usd), "From $1,842 USD a month");
-  assert.equal(fullPriceLabel(cad), "$992 CAD a month");
-});
-
-test("rows say who can rent, by when, and that a waiting list is not a vacancy", () => {
-  const limited = boston("a", { incomeRestricted: true, applyBy: "2027-01-09", features: ["Homes assigned by lottery", "Income-restricted at 60% of area median income"], kind: "Rental" });
-  assert.deepEqual(rowTerms(limited), ["Income limits apply", "Homes assigned by lottery", "Apply by 9 January"]);
-  assert.equal(rowNotes(limited), "");
-  assert.equal(layoutLabel(limited, true), "2 bedrooms for rent");
-  assert.equal(layoutLabel({ ...limited, bedrooms: [] }, true), "Home for rent");
-  const waiting = boston("b", { availability: "waitlist", features: ["Waitlist", "Elevator"], bedrooms: [1, 3] });
-  assert.equal(isAvailable(waiting), false);
-  assert.deepEqual(rowTerms(waiting), ["Waiting list, not a vacancy"]);
-  assert.equal(rowNotes(waiting), "Elevator");
-  assert.equal(layoutLabel(waiting, true), "1 or 3 bedrooms, apartment to rent");
-  assert.deepEqual(rowTerms(home("c", { features: ["Subsidized rent", "Balcony"] })), ["Subsidized rent"]);
-});
-
-test("objects on the home page follow the available homes and ignore waiting lists", () => {
-  const { listed } = open([boston("b1", { features: ["Elevator"] }), home("e1", { features: ["Fenced yard", "Pet-friendly"] }), home("w", { features: ["Balcony"], availability: "waitlist" })]);
-  assert.deepEqual(availableWishes(listed).map(wish => wish.object), ["bed", "dog", "yard"]);
-  assert.deepEqual(availableWishes(catalog([home("w", { availability: "waitlist" })])), []);
 });
 
 const block = boston("block", {
@@ -113,15 +78,6 @@ test("sorting by price uses the layout that matched", () => {
   assert.deepEqual(order("Two bedrooms in Boston", "price-desc"), ["block", "flat"]);
 });
 
-test("a raised budget is the price of the layout that was asked for", () => {
-  const { listed } = open([block]);
-  const label = (q: string) => nearMisses(new URLSearchParams({ q }), listed).map(({ label, count }) => [label, count]);
-  assert.deepEqual(label("Two bedrooms in Boston under $1,000"), [["Up to $1,900", 1]]);
-  assert.deepEqual(label("Two bedrooms in Boston under $1,500"), [["Up to $1,900", 1], ["With any number of bedrooms", 1]]);
-  assert.deepEqual(label("Boston over $3,000"), [["From $1,900", 1]]);
-  assert.deepEqual(label("Three bedrooms in Boston under $1,000"), []);
-});
-
 test("the detail page knows which layout the search was about", () => {
   const { listed } = open([block]);
   assert.deepEqual(listed.matchedLayout(block, new URLSearchParams({ q: "Two bedrooms in Boston" })), { bedrooms: [2], price: 1900, priceQualifier: undefined });
@@ -137,7 +93,6 @@ test("the word waitlist finds waiting lists, and affordable finds homes with inc
   assert.deepEqual(ids(homes({ q: "housing directory" }).directory), ["dir"]);
   const affordable = homes({ q: "affordable homes in Boston" }).available;
   assert.deepEqual([ids(affordable), affordable.results[0].evidence], [["limited"], ["Income limits apply"]]);
-  assert.equal(rowNotes(affordable.results[0]), "");
 });
 
 test("a budget can name its currency the way the pages print it", () => {

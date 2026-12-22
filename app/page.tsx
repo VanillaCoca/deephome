@@ -1,41 +1,15 @@
-import type { Metadata, Viewport } from "next";
-import { nearMisses } from "@/src/catalog/relax";
-import { searchHomes } from "@/src/catalog/search";
-import { availableWishes } from "@/src/catalog/wishes";
-import { Explorer } from "@/components/discovery/Explorer";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { cookies, headers } from "next/headers";
+import index from "@/public/markets/index.json";
+import { SearchApp } from "@/components/search/SearchApp";
+import { modelReady } from "@/lib/model";
+import type { Market } from "@/src/engine/types";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-const conditions = ["q", "intent", "status", "city", "feature", "minBeds", "minPrice", "maxPrice"];
-
-async function read(searchParams: SearchParams) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    if (typeof value === "string" && value.trim()) params.set(key, value);
-  }
-  // Page sizes belong to the pages, not to the address.
-  params.delete("limit");
-  params.delete("topK");
-  return params;
+const markets = index as unknown as Market[];
+/** Where to start: the place they picked last, else the largest one in their country, else the largest one. */
+async function startPlace() {
+  const picked = (await cookies()).get("place")?.value, country = (await headers()).get("x-vercel-ip-country");
+  return (markets.find(m => m.id === picked) ?? markets.find(m => m.country === country) ?? markets[0]).id;
 }
-
-export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
-  const params = await read(searchParams);
-  const sentence = params.get("q") || params.get("city");
-  return sentence ? { title: sentence.slice(0, 80) } : {};
-}
-
-const isSearch = (params: URLSearchParams) => conditions.some(key => params.has(key));
-
-export async function generateViewport({ searchParams }: { searchParams: SearchParams }): Promise<Viewport> {
-  return { themeColor: isSearch(await read(searchParams)) ? "#fbfbf9" : "#9deacb" };
-}
-
-export default async function Home({ searchParams }: { searchParams: SearchParams }) {
-  const params = await read(searchParams);
-  const search = params.toString();
-  const searching = isSearch(params);
-  const misses = searching ? nearMisses(params) : [];
-  params.set("limit", searching ? "20" : "12");
-  return <><Header onMint={!searching}/><Explorer search={search} searching={searching} data={searchHomes(params)} misses={misses} wishes={searching ? [] : availableWishes()}/><Footer/></>;
+export default async function Page() {
+  return <SearchApp markets={markets} model={await modelReady()} start={await startPlace()}/>;
 }
