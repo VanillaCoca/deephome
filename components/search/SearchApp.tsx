@@ -11,8 +11,8 @@ import { Stage } from "./Stage";
 import { Start } from "./Start";
 import { SearchProvider, useSearch, useTalk } from "./store";
 
-export function SearchApp({ markets, model, start, openAt }: { markets: Market[]; model: boolean; start?: string; openAt?: string }) {
-  return <SearchProvider markets={markets} model={model} start={start}><MotionConfig reducedMotion="user"><Screens openAt={openAt}/></MotionConfig></SearchProvider>;
+export function SearchApp({ markets, model, start, words, openAt }: { markets: Market[]; model: boolean; start?: string; words?: string; openAt?: string }) {
+  return <SearchProvider markets={markets} model={model} start={start} words={words}><MotionConfig reducedMotion="user"><Screens openAt={openAt}/></MotionConfig></SearchProvider>;
 }
 function Screens({ openAt }: { openAt?: string }) {
   const { version, homeId, home } = useSearch(), { favorites, ready, toggle, signedIn } = useFavorites(), t = useText();
@@ -25,9 +25,9 @@ function Screens({ openAt }: { openAt?: string }) {
     <Capsule/><Arrival/>
   </>;
 }
-/** Links from the website and old bookmarks carry a sentence. */
+/** A sentence that came with the link is sent as soon as the page can. */
 function Arrival() {
-  const { say } = useTalk();
-  useEffect(() => { const words = new URLSearchParams(location.search).get("q"); if (words && !new URLSearchParams(location.search).has("s")) void say(words); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { say, arrived } = useTalk();
+  useEffect(() => { if (arrived) void say(arrived); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

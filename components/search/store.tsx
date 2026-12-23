@@ -6,7 +6,7 @@
  */
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLang, useText } from "@/components/preferences/Language";
-import { apply, compare, decide, read, speak, startBrief } from "@/src/engine";
+import { apply, compare, decide, marketName, read, speak, startBrief } from "@/src/engine";
 import { statesIncome } from "@/src/engine/fair";
 import type { Lang } from "@/src/i18n";
 import type { Brief, Change, ChatEvent, Decision, Home, Market, Plans, Reply, Travel, Version } from "@/src/engine/types";
@@ -54,7 +54,7 @@ function decisionOf(brief: Brief, { homes, market }: Loaded, lang: Lang) {
 }
 const summaryOf = (decision: Decision, label: string): Version["summary"] => ({ homes: decision.ranked.length, best: decision.picks[0]?.id, from: decision.ranked.length ? Math.min(...decision.ranked.map(r => r.cost.total)) : undefined, label });
 
-function useSearchState({ markets, model, start }: { markets: Market[]; model: boolean; start?: string }) {
+function useSearchState({ markets, model, start, words }: { markets: Market[]; model: boolean; start?: string; words?: string }) {
   const { lang } = useLang(), t = useText();
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
   const [failed, setFailed] = useState<string | null>(null);
@@ -62,7 +62,9 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
   const [current, setCurrent] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [phase, setPhase] = useState<Phase>("resting");
+  /** The sentence that came with the link, until its homes are there. */
+  const [arrived, setArrived] = useState(words ?? "");
+  const [phase, setPhase] = useState<Phase>(words ? "reading" : "resting");
   const [doing, setDoing] = useState("");
   const [marketId, setMarketId] = useState(start ?? markets[0].id);
   const [homeId, setHomeId] = useState<string | null>(null);
@@ -105,7 +107,7 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
   /** Puts a result on the stage. This is the only way the homes behind the conversation change. */
   const stage = useCallback((next: Result, replace = false) => {
     setVersions(all => { const kept = next.shown ? next : { ...next, parent: next.parent ?? current ?? undefined, shown: Date.now() }; return all.some(v => v.id === kept.id) ? all.map(v => v.id === kept.id ? kept : v) : [...all, kept]; });
-    setMarketId(next.brief.market); setCurrent(next.id); setDraft(null); setHomeId(null); address(next, null, replace);
+    setMarketId(next.brief.market); setCurrent(next.id); setDraft(null); setHomeId(null); setArrived(""); address(next, null, replace);
   }, [address, current]);
   const show = useCallback((id: string) => {
     const next = versions.find(v => v.id === id); if (!next) return;
@@ -151,9 +153,11 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
   /** A sentence, or an offer taken from a reply. The engine answers at once; the model, when there is one, may refine what it did not understand. */
   const say = useCallback(async (text: string, taken?: Change[]) => {
     const said = text.trim(); if (!said) return;
-    const run = ++busy.current, data = draftPlace ?? await bring(marketId), about = homeId ? data.byId.get(homeId) : undefined, base = brief ?? startBrief(data.market);
+    const run = ++busy.current; setPhase("reading"); setDoing(t.capsule.reading); const started = performance.now();
+    // The homes may still be on their way. The field says so, and keeps the sentence when they do not come.
+    const data = draftPlace ?? await bring(marketId).catch(() => undefined); if (run !== busy.current) return; if (!data) { setPhase("resting"); return; }
+    const about = homeId ? data.byId.get(homeId) : undefined, base = brief ?? startBrief(data.market);
     setTurns(all => [...all, { id: ids(), kind: "said", text: said }]);
-    setPhase("reading"); setDoing(t.capsule.reading); const started = performance.now();
     const heard = taken ? { changes: taken, steps: [], leftover: [], lang } : read(said, { brief: base, market: data.market, markets, about, homes: data.homes, lang });
     let { changes } = heard, steps: string[] = heard.steps, reply: string | undefined;
     // A sentence with an income in it stays in the browser.
@@ -173,7 +177,12 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
       } catch { /* the engine's own answer stands */ }
     }
     if (run !== busy.current) return;
-    const after = apply(base, changes), there = after.market === data.market.id ? data : await bring(after.market); if (run !== busy.current) return;
+    const after = apply(base, changes), there = after.market === data.market.id ? data : await bring(after.market).catch(() => undefined); if (run !== busy.current) return;
+    if (!there) {
+      if (version) setTurns(all => [...all, { id: ids(), kind: "reply", draft: draft?.at ?? drafts.current, reply: { text: t.start.failed(marketName(markets.find(m => m.id === after.market)!, lang)), offers: [] }, steps: [], live: true }]);
+      else setMarketId(after.market); // the start page tries it once more and says so
+      setPhase(version ? "answering" : "resting"); return;
+    }
     const own = speak({ said: taken ? "" : said, lang: heard.lang, changes, before: brief ? deciding(brief, data, heard.lang) : undefined, after: deciding(after, there, heard.lang), market: there.market, homes: there.homes, leftover: heard.leftover });
     // The first sentence has nothing behind it to protect, so its homes appear at once.
     let made: Result | undefined, at = draft?.at ?? drafts.current;
@@ -191,7 +200,7 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
   const setMarket = useCallback((id: string) => { setMarketId(id); document.cookie = `place=${id}; path=/; max-age=31536000; samesite=lax`; }, []);
 
   const openHome = useCallback((id: string | null) => { setHomeId(id); pointer.set(id); address(version, id); }, [address, pointer, version]);
-  const restart = useCallback(() => { busy.current++; origin.current = null; setVersions([]); setCurrent(null); setDraft(null); setTurns([]); setPhase("resting"); setHomeId(null); setOpen(false); history.pushState({}, "", "/"); }, []);
+  const restart = useCallback(() => { busy.current++; origin.current = null; setVersions([]); setCurrent(null); setDraft(null); setTurns([]); setPhase("resting"); setArrived(""); setHomeId(null); setOpen(false); history.pushState({}, "", "/"); }, []);
 
   // The browser's back button moves between searches. An address from somewhere else opens as a new one.
   useEffect(() => {
@@ -219,7 +228,7 @@ function useSearchState({ markets, model, start }: { markets: Market[]; model: b
   // Three values instead of one: talking, opening the capsule and pointing at a home must not draw every home again.
   const market = place?.market ?? markets.find(m => m.id === marketId)!, home = homeId ? place?.byId.get(homeId) : undefined;
   const homes = useMemo(() => ({ markets, market, place, failed, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer }), [markets, market, place, failed, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
-  const talk = { versions, latest, turns, phase, doing, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin };
+  const talk = { versions, latest, turns, phase, doing, arrived, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin };
   const panel = useMemo(() => ({ open, setOpen }), [open]);
   return { homes, talk, panel };
 }
@@ -232,8 +241,8 @@ function makePointer() {
 
 type State = ReturnType<typeof useSearchState>;
 const Homes = createContext<State["homes"] | null>(null), Talk = createContext<State["talk"] | null>(null), Panel = createContext<State["panel"] | null>(null);
-export function SearchProvider({ markets, model, start, children }: { markets: Market[]; model: boolean; start?: string; children: ReactNode }) {
-  const { homes, talk, panel } = useSearchState({ markets, model, start });
+export function SearchProvider({ markets, model, start, words, children }: { markets: Market[]; model: boolean; start?: string; words?: string; children: ReactNode }) {
+  const { homes, talk, panel } = useSearchState({ markets, model, start, words });
   return <Homes value={homes}><Panel value={panel}><Talk value={talk}>{children}</Talk></Panel></Homes>;
 }
 function need<T>(value: T | null) { if (!value) throw new Error("This part needs a SearchProvider"); return value; }

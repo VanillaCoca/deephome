@@ -22,7 +22,7 @@ export const zhHant: Messages = {
     windows: budget => budget ? `大窗戶，${budget} 以內` : "大窗戶",
     quiet: budget => budget ? `安靜，${budget} 以內` : "安靜",
     earning: (income, per) => spaced(`兩個人住，${per === "month" ? "月" : "年"}收入 ${income}`),
-    near: place => `安靜，30 分鐘到 ${place}`, centre: "安靜，離市中心近", dog: "兩個人和一隻狗，想要陽台",
+    near: (place, minutes) => `安靜，${minutes} 分鐘到 ${place}`, centre: "安靜，離市中心近", dog: "兩個人和一隻狗，想要陽台",
   },
   place: {
     button: place => `地區：${place}。更換`, choose: "選擇地區", find: "尋找地區", hint: "國家或城市",

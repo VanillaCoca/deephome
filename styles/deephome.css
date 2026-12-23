@@ -76,8 +76,9 @@ html:lang(zh-Hant) :is(h1, h2) { font-family: var(--font-inter), "PingFang TC", 
 html { scroll-padding: 96px 0 160px; }
 body { font-optical-sizing: auto; -webkit-text-size-adjust: 100%; }
 ::selection { background: var(--color-mint); color: var(--color-mint-ink); }
-/* Words DeepHome understood. */
-.understood { border-radius: .28em; background: var(--color-mint); color: var(--color-mint-ink); box-shadow: 0 0 0 .1em var(--color-mint); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* Words DeepHome understood. The mark lies under the field, whose own letters are the ones to read: dark on mint, white on deep green. */
+.understood { --mark: var(--color-mint); border-radius: .28em; background: var(--mark); color: inherit; box-shadow: 0 0 0 .1em var(--mark); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.dark .understood { --mark: var(--color-mint-soft); }
 
 /* Beautiful UI's names, answered by BoardUI's tokens. */
 @theme inline {

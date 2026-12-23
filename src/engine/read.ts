@@ -168,7 +168,31 @@ const clock: [RegExp, (m: RegExpMatchArray) => number][] = [
   [/(?<![\d.,] ?)\b([1-3]) ?h ?([0-5]\d)\b/g, m => Number(m[1]) * 60 + Number(m[2])], [/(?<![\d.,] ?)\b(an|one|two|three|en|tva|[1-3](?:[.,]\d)?) ?(?:hours?|hrs?|heures?|horas?|timm(?:e|ar))\b/g, m => Math.round(numberOf(m[1])! * 60)],
 ];
 
-export function read(text: string, { brief, market, markets, about, homes, lang: page }: Context): { changes: Change[]; steps: string[]; leftover: string[]; lang: Lang } {
+interface Heard { changes: Change[]; steps: string[]; leftover: string[]; lang: Lang }
+/** School names that are also ordinary words, or that any city could have. */
+const anywhere = new Set("the new school,新学院,city college,universitetet,electrum,city centre campus,university main building".split(","));
+const schoolCache = new WeakMap<Market, Map<string, string>>();
+function schoolsOf(market: Market) {
+  if (!schoolCache.has(market)) schoolCache.set(market, new Map([...placesOf(market).by].filter(([key, { place }]) => place?.kind === "campus" && !anywhere.has(key) && !shouted.has(key)).map(([key, { name }]) => [key, name])));
+  return schoolCache.get(market)!;
+}
+/** Where somebody studied once is not where they are going. */
+const studied = /\b(?:graduated?|alum(?:na|ni|nus)?|diplomee?s?|licenciad[oa]s?|graduad[oa]s?)\b|毕业/;
+/** The one other city whose schools are named in the sentence. A name that two cities share says nothing. */
+function schoolElsewhere(text: string, { market, markets }: Context) {
+  const words = Traced.normalized(fold(text.slice(0, 800).normalize("NFKC"))).text, here = placesOf(market).by, cities = new Map<Market, string[]>();
+  for (const other of markets) if (other.id !== market.id) for (const [key, name] of schoolsOf(other)) if (!here.has(key) && new RegExp(word(key)).test(words)) cities.set(other, [...cities.get(other) ?? [], name]);
+  return cities.size === 1 && !studied.test(words) ? [...cities][0] : undefined;
+}
+/** A school is in one city, so "30 minutes to KTH" is a search in Stockholm, wherever the page started. A company is not: people work for Google everywhere. */
+export function read(text: string, context: Context): Heard {
+  const heard = readIn(text, context); if (heard.changes.some(c => c.do === "market" || (c.do === "goTo" && c.place))) return heard;
+  const [market, names] = schoolElsewhere(text, context) ?? []; if (!market) return heard;
+  const move: Change = { do: "market", market: market.id }, there = readIn(text, { ...context, market, brief: apply(context.brief, [move]), about: undefined, homes: undefined });
+  if (!there.changes.some(c => c.do === "goTo" && c.place && names!.includes(c.place.name))) return heard;
+  return { ...there, changes: [move, ...there.changes], steps: [stepOf(move, market, context.brief, there.lang)!, ...there.steps].slice(0, 6) };
+}
+function readIn(text: string, { brief, market, markets, about, homes, lang: page }: Context): Heard {
   const { tongue, lang } = languageOf(text, page), zh = tongue === "zh", steps: string[] = [], changes: Change[] = [];
   // The small letters of "m²" and "3ª" stay in what is quoted back, and are plain ones for the patterns.
   const source = text.slice(0, 800).split(/([²ªº])/).map((part, i) => i % 2 ? part : part.normalize("NFKC")).join("").replace(/(\d(?:\s*(?:k|万|萬|千))?)\s*[-–—~]\s*(?=\d)/g, "$1~");

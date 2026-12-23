@@ -68,6 +68,19 @@ test("a name with the city in it is one name", () => {
   const across = read("quiet, near Stockholm University", { brief: startBrief(newYork), market: newYork, markets: [newYork, here] });
   assert.equal(across.changes[0].do, "market"); assert.ok(across.changes.some(c => c.do === "goTo" && c.place?.name === "Stockholm University"));
 });
+test("a school that only one other city has says where to look", () => {
+  const go = (text: string, from = newYork, all = markets) => read(text, { brief: startBrief(from), market: from, markets: all }), moves = (r: ReturnType<typeof read>) => r.changes.flatMap(c => c.do === "market" ? [c.market] : []);
+  for (const text of ["Quiet, and 30 minutes to KTH", "安静，30 分钟到 KTH", "安靜，30 分鐘到 KTH", "Au calme, à 30 minutes de KTH", "Tranquila, a 30 minutos de KTH"]) {
+    const r = go(text); assert.deepEqual([moves(r), r.leftover], [["stockholm"], []], text); assert.equal(must(r.changes, "commute").minutes, 30); assert.ok(r.changes.some(c => c.do === "goTo" && c.place?.name === "KTH")); assert.ok(r.changes.some(c => c.do === "aim" && c.aim.id === "quiet"));
+  }
+  // An amount in the money of that city is understood with it.
+  assert.ok(go("30 minutes to KTH, under 12 000 kr").changes.some(c => c.do === "budget" && c.amount === 12000));
+  // A company can be anywhere, a past school is not a destination, and a refusal does not move the search.
+  for (const text of ["I work in Kista, quiet", "I graduated from KTH, two bedrooms", "not near KTH", "quiet, two bedrooms"]) assert.deepEqual(moves(go(text)), [], text);
+  // A name that two other cities share says nothing.
+  assert.deepEqual(moves(go("near KTH", newYork, [...markets, { ...sweden, id: "town", name: "Town" }])), []);
+  assert.deepEqual(moves(go("near KTH", sweden)), []);
+});
 test("what somebody earns is read by the year, where homes have limits, and is never a budget", () => {
   const limited = [{ access: { kind: "lottery", only: ["income"], income: [{ people: 1, least: 1, most: 2, per: "year" }] }, area: "A", city: "B" }] as unknown as Home[];
   const earn = (text: string, m: Market) => read(text, { brief: startBrief(m), market: m, markets, homes: limited }).changes;

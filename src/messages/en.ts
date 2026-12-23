@@ -27,7 +27,7 @@ export const en = {
     windows: (budget?: string) => budget ? `Big windows, under ${budget}` : "Big windows",
     quiet: (budget?: string) => budget ? `Quiet, under ${budget}` : "Quiet",
     earning: (income: string, per: "month" | "year") => `Two of us, earning ${income} a ${per}`,
-    near: (place: string) => `Quiet, and 30 minutes to ${place}`, centre: "Quiet, close to the centre", dog: "Two of us and a dog, with a balcony",
+    near: (place: string, minutes: number) => `Quiet, and ${minutes} minutes to ${place}`, centre: "Quiet, close to the centre", dog: "Two of us and a dog, with a balcony",
   },
   place: {
     button: (place: string) => `Place: ${place}. Change`, choose: "Choose a place", find: "Find a place", hint: "Country or city",

@@ -107,7 +107,11 @@ Conversation is the control. Homes are the stage. The stage never shows two copi
 
 One question, one field, in the middle of an empty page. Inside the field sits the place: "Stockholm, Sweden". It opens a
 list of countries and regions with the number of homes and what DeepHome can measure there. Naming a place in the sentence
-works too.
+works too, and so does a school that only one city has: "30 minutes to KTH" is a search in Stockholm. Companies do not count,
+because people work for them everywhere.
+
+The examples under the field are chosen by today's homes (`src/engine/examples.ts`). One that finds fewer than three is not
+offered. A sentence that comes with a link (`?q=`, with `m=` for the place) stands in the field until its homes are there.
 
 ### Stage
 

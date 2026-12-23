@@ -34,7 +34,7 @@ export const fr: Messages = {
     windows: budget => budget ? `Grandes fenêtres, moins de ${budget}` : "Grandes fenêtres",
     quiet: budget => budget ? `Calme, moins de ${budget}` : "Calme",
     earning: (income, per) => `À deux, nous gagnons ${income} par ${per === "month" ? "mois" : "an"}`,
-    near: place => `Calme, à 30 minutes ${de(place)}`, centre: "Calme, près du centre", dog: "Pour deux et un chien, avec un balcon",
+    near: (place, minutes) => `Calme, à ${minutes} minutes ${de(place)}`, centre: "Calme, près du centre", dog: "Pour deux et un chien, avec un balcon",
   },
   place: {
     button: place => `Lieu\u00a0: ${place}. Modifier`, choose: "Choisir un lieu", find: "Chercher un lieu", hint: "Pays ou ville",
