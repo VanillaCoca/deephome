@@ -1,0 +1,21 @@
+/** Places people name in and around Gothenburg, checked against the stops of the same name in Västtrafik's timetable. */
+import type { Rows } from "../markets";
+
+const rows: Rows = {
+  area: [
+    ["Majorna", 57.6930, 11.9160], ["Linnéstaden", 57.6950, 11.9500, "Linné", "Linnestaden"], ["Haga", 57.6985, 11.9560], ["Vasastan", 57.6970, 11.9700, "Vasastaden"], ["Lorensberg", 57.6970, 11.9780], ["Inom Vallgraven", 57.7050, 11.9660, "City", "downtown", "city centre"], ["Johanneberg", 57.6870, 11.9830], ["Guldheden", 57.6810, 11.9690], ["Landala", 57.6920, 11.9720], ["Örgryte", 57.6970, 12.0100, "Orgryte"], ["Gårda", 57.7030, 11.9960], ["Olskroken", 57.7150, 12.0020], ["Bagaregården", 57.7150, 12.0170], ["Kålltorp", 57.7150, 12.0330], ["Gamlestaden", 57.7290, 12.0050], ["Kviberg", 57.7370, 12.0260], ["Bergsjön", 57.7560, 12.0700, "Bergsjon"], ["Kortedala", 57.7510, 12.0330], ["Angered", 57.7960, 12.0480, "Angered Centrum"], ["Hammarkullen", 57.7800, 12.0420], ["Hjällbo", 57.7690, 12.0240],
+    ["Lindholmen", 57.7070, 11.9380], ["Eriksberg", 57.7020, 11.9170], ["Lundby", 57.7170, 11.9330], ["Kvillebäcken", 57.7220, 11.9510], ["Backaplan", 57.7210, 11.9530], ["Brunnsbo", 57.7330, 11.9690], ["Backa", 57.7520, 11.9790], ["Tuve", 57.7560, 11.9250], ["Biskopsgården", 57.7280, 11.8950, "Friskväderstorget"], ["Torslanda", 57.7220, 11.7720], ["Kungsladugård", 57.6830, 11.9100], ["Högsbo", 57.6690, 11.9370, "Axel Dahlströms torg"], ["Frölunda", 57.6530, 11.9110, "Frölunda Torg", "Västra Frölunda"], ["Tynnered", 57.6430, 11.8940, "Opaltorget"], ["Långedrag", 57.6680, 11.8470], ["Askim", 57.6270, 11.9310],
+    ["Partille", 57.7390, 12.1070], ["Mölnlycke", 57.6590, 12.1190, "Molnlycke", "Härryda"], ["Landvetter", 57.6850, 12.2090], ["Kungsbacka", 57.4870, 12.0770], ["Kungälv", 57.8710, 11.9740, "Kungalv"], ["Lerum", 57.7710, 12.2690], ["Alingsås", 57.9270, 12.5330], ["Ale, Nödinge", 57.8940, 12.0530, "Ale", "Nödinge"], ["Öckerö", 57.7090, 11.6540], ["Stenungsund", 58.0700, 11.8190],
+  ],
+  station: [
+    ["Gothenburg Central", 57.7089, 11.9735, "Göteborgs centralstation", "Göteborg C", "Centralstationen", "哥德堡中央车站"], ["Brunnsparken", 57.7067, 11.9680], ["Korsvägen", 57.6966, 11.9867], ["Järntorget", 57.6998, 11.9523], ["Kungsportsplatsen", 57.7041, 11.9698], ["Valand", 57.7003, 11.9744], ["Hjalmar Brantingsplatsen", 57.7207, 11.9545], ["Linnéplatsen", 57.6900, 11.9517], ["Marklandsgatan", 57.6739, 11.9360], ["Svingeln", 57.7100, 11.9878], ["Redbergsplatsen", 57.7155, 12.0075], ["Mölndal", 57.6560, 12.0180, "Mölndals station", "Molndal"], ["Kungsbacka station", 57.4927, 12.0799],
+  ],
+  campus: [
+    ["Chalmers", 57.6896, 11.9770, "Chalmers University of Technology", "Chalmers tekniska högskola", "Campus Johanneberg", "查尔姆斯理工大学"], ["Chalmers Lindholmen", 57.7065, 11.9368, "Campus Lindholmen"], ["University of Gothenburg", 57.6985, 11.9717, "Göteborgs universitet", "GU", "Vasaparken", "哥德堡大学"], ["School of Business, Economics and Law", 57.6970, 11.9606, "Handelshögskolan", "Handels"], ["Sahlgrenska Academy", 57.6830, 11.9630, "Medicinareberget", "Medicinaregatan"], ["HDK-Valand", 57.6985, 11.9780, "Valand Academy"],
+  ],
+  work: [
+    ["Volvo Cars Torslanda", 57.7190, 11.8420, "Volvo Cars", "Volvo Torslanda", "沃尔沃汽车"], ["Volvo Lundby", 57.7170, 11.9200, "Volvo Group", "AB Volvo", "沃尔沃集团"], ["AstraZeneca Mölndal", 57.6455, 12.0170, "AstraZeneca", "阿斯利康"], ["Lindholmen Science Park", 57.7068, 11.9400, "Ericsson Lindholmen"], ["Sahlgrenska University Hospital", 57.6830, 11.9610, "Sahlgrenska sjukhuset", "SU Sahlgrenska"], ["Östra Hospital", 57.7220, 12.0530, "Östra sjukhuset"], ["Mölndal Hospital", 57.6610, 12.0130, "Mölndals sjukhus"], ["SKF", 57.7270, 12.0110, "Gamlestaden SKF"], ["Port of Gothenburg", 57.6930, 11.8500, "Göteborgs hamn", "Älvsborgshamnen"], ["Swedish Exhibition Centre", 57.6975, 11.9885, "Svenska Mässan", "Gothia Towers"], ["Nordstan", 57.7085, 11.9690],
+  ],
+  landmark: [["Landvetter Airport", 57.6690, 12.2930, "Göteborg Landvetter", "GOT", "哥德堡机场"], ["Liseberg", 57.6950, 11.9920], ["Slottsskogen", 57.6850, 11.9430], ["Ullevi", 57.7059, 11.9873], ["Saltholmen", 57.6600, 11.8410], ["Götaplatsen", 57.6973, 11.9795], ["Näckrosdammen", 57.6943, 11.9789]],
+};
+export default rows;

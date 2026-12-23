@@ -1,0 +1,22 @@
+import { decide, marketName, money, startBrief } from "@/src/engine";
+import type { Home, Market } from "@/src/engine/types";
+import { countryOf, type Lang } from "@/src/i18n";
+import { messages } from "@/src/messages";
+
+export const placeName = (market: Market, lang: Lang) => messages[lang].within(marketName(market, lang), countryOf(market, lang));
+
+/** What a home costs, the way the search counts it. A home for sale is shown by its asking price. */
+export function costOf(home: Home, market: Market, lang: Lang) {
+  const t = messages[lang].saved;
+  if (home.price == null) return { main: messages[lang].home.unpriced, unit: "", parts: [] };
+  if (home.tenure === "buy") return { main: money(home.price, market), unit: t.asking, parts: [] };
+  const cost = decide({ ...startBrief(market), belongsTo: home.access.only }, [home], market, undefined, lang).ranked[0]?.cost;
+  return { main: money(cost?.total || home.price, market), unit: t.month, parts: cost && cost.parts.length > 1 ? cost.parts.map(part => t.part(part.label, money(part.amount, market), part.estimate)) : [] };
+}
+/** Hours of sun in March from the darkest to the brightest side, because publishers rarely say which side is the home's. */
+export function sunOf(home: Home, lang: Lang) {
+  const hours = home.place.sun?.sides.map(side => side.march); if (!hours?.length) return;
+  const [low, high] = [Math.min(...hours), Math.max(...hours)].map(h => String(Math.round(h * 10) / 10));
+  return messages[lang].saved.hours(low, low === high ? undefined : high);
+}
+export const isClosed = (home: Home) => home.expiresAt != null && Date.parse(home.expiresAt) < Date.now();

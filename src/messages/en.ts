@@ -1,0 +1,140 @@
+/**
+ * Every word of the interface that does not come from the engine. English is the source and its type is the list the other
+ * languages have to complete. A sentence is one entry, never glued from parts, because word order differs. `<a>` and `<b>`
+ * mark a link or a stressed part and stay in place in every language. Prices, sizes and place names arrive ready.
+ */
+import { count } from "../i18n";
+
+const homes = (n: number) => count("en", n, "home", "homes"), people = (n: number) => count("en", n, "person", "people");
+export const en = {
+  homes, people,
+  list: (items: string[]) => items.join(", "),
+  /** A place with its country, "Stockholm, Sweden". */
+  within: (place: string, country: string) => `${place}, ${country}`,
+  skip: "Skip to content",
+  title: "Say what home means to you",
+  description: "Say what you want from a home. DeepHome works out what would actually give you that, what it costs, and which homes available today have it.",
+  header: { restart: "DeepHome, start again", nav: "Account", saved: "Saved", signIn: "Sign in", account: "Account", language: "Language", toDark: "Use dark mode", toLight: "Use light mode" },
+  footer: { nav: "About DeepHome", sources: "Sources", terms: "Terms", privacy: "Privacy", contact: "Contact" },
+  start: {
+    title: "What should home give you?",
+    lead: "Say it your way. DeepHome works out what would really give you that, what it costs, and which homes have it today.",
+    field: "Describe the home you want", placeholder: "Bright and calm, two of us, up to…", examples: "Examples",
+    failed: (place: string) => `The homes in ${place} could not be loaded. Check your connection and try again.`,
+    homesIn: (place: string) => `Homes in ${place}`,
+    source: (n: number, place: string, publisher: string) => `${homes(n)} available in ${place}, from ${publisher}`,
+    // These are sentences people could type, so the engine has to understand each of them.
+    windows: (budget?: string) => budget ? `Big windows, under ${budget}` : "Big windows",
+    quiet: (budget?: string) => budget ? `Quiet, under ${budget}` : "Quiet",
+    earning: (income: string, per: "month" | "year") => `Two of us, earning ${income} a ${per}`,
+    near: (place: string) => `Quiet, and 30 minutes to ${place}`, centre: "Quiet, close to the centre", dog: "Two of us and a dog, with a balcony",
+  },
+  place: {
+    button: (place: string) => `Place: ${place}. Change`, choose: "Choose a place", find: "Find a place", hint: "Country or city",
+    from: (n: number, publisher: string) => `${homes(n)} from ${publisher}`, none: "Not there yet. We add places where homes are published openly.",
+  },
+  capsule: {
+    label: "Your search", open: (conditions: string, n: number) => `Your search: ${conditions}. ${homes(n)}. Open to change it`, everything: "everything",
+    more: "Say more, or set a budget", close: "Close", talk: "Conversation", rules: "Conditions in use",
+    field: "Say what to change", placeholder: "Change anything, or say more", about: (home: string) => `Ask about ${home}, or change anything`,
+    send: "Send", hide: "Hide this answer", show: (n: number) => `Show ${homes(n)}`, latest: "Back to the latest search", reading: "Reading what you wrote",
+  },
+  talk: {
+    empty: "Say what matters, in as many steps as you like. The homes behind stay as they are until there is a better list, and then a button shows it.",
+    steps: (n: number) => count("en", n, "step", "steps"),
+    /** On the button of a new result. */
+    show: "Show", first: (home: string, price: string) => `${home} comes first, for ${price} a month`, from: (price: string) => `from ${price}`,
+    again: (label: string, n: number) => `${label}, ${homes(n)}. Show this search again`, now: (label: string, n: number) => `${label}, ${homes(n)}. Shown now`,
+    /** Under an answer that changed the conditions but not the homes. */
+    same: "The same homes lead, so the list stays as it is.", shared: "Shared search",
+  },
+  rules: {
+    budget: "Budget, each month", slider: "Monthly budget", unset: "Not set",
+    groups: { must: "Must have", aim: "Matters to you", assumed: "Counted a little, for everyone", scope: "Left out" },
+    rulesOut: (n: number) => `Rules out ${homes(n)}.`, saves: (amount: string) => `Without it you could save ${amount} a month.`,
+    levels: ["A little", "Some", "A lot"], level: (name: string, now: string, next: string) => `${name}: ${now.toLowerCase()}. Change to ${next.toLowerCase()}`,
+    weighs: (name: string, level: string) => `${name}: ${level.toLowerCase()}`,
+    include: (name: string) => `Include ${name}`, remove: (name: string) => `Remove ${name}`, without: (name: string) => `Without ${name}`, upTo: (amount: string) => `Up to ${amount}`,
+  },
+  stage: {
+    count: (n: number, all: number, region: string) => `${n.toLocaleString("en-GB")} of ${homes(all)} in ${region} work for you.`,
+    ways: (n: number, budget: string) => `${n === 2 ? "Two" : "Three"} ways to spend ${budget} well`,
+    most: (home: string, budget?: string) => `${home} gives you the most${budget ? ` for ${budget}` : ""}`, none: "Nothing here meets all of this today.",
+    offer: (label: string, n: number) => `${label}: ${homes(n)}`,
+    picks: { best: "Best fit", value: "Best value", stretch: "Worth stretching for" }, isNew: "New", gives: "Gives", costs: "Costs you",
+    perMonth: " a month", applyBy: (day: string) => `Apply by ${day}`, fit: (n: number) => `Fit ${n}`, save: (home: string) => `Save ${home}`, unsave: (home: string) => `Remove ${home} from saved`,
+    swap: "A better way to get it", swapDo: "Search by this", moreHomes: (n: number) => count("en", n, "more home", "more homes"), less: (amount: string) => `${amount} less a month`, extra: (amount: string) => `${amount} more a month`,
+    windowsLabel: "Why sun, not window size", windowsFrom: "Big windows", windowsTo: "The sunny side",
+    windowsWhy: (split: number, all: number) => `In ${split} of ${all} homes here, one side gets over 4 hours of sun in March and another less than one, whatever the glass. So these are ranked by sun, and each home says which side to ask for.`,
+    rest: (n: number) => `The other ${n.toLocaleString("en-GB")}, best first`, showMore: (n: number) => `Show ${n} more`,
+    nearly: "Nearly, and better", nearlyWhy: "These miss one condition by a little and would beat your best one.",
+    prices: "What things cost here", pricesWhy: (region: string) => `Estimated from today’s rents in ${region}, everything else being equal. The range is where the true figure most likely lies.`,
+    range: (low: string, high: string) => `${low} to ${high} a month`,
+    credits: (publisher: string, when: string) => `Homes from <a>${publisher}</a>, checked ${when}. Buildings, streets and places © OpenStreetMap contributors and Overture Maps Foundation. Sun, noise and travel times are our calculations. <b>How we calculate</b>`,
+    loading: "Loading homes",
+  },
+  chart: {
+    label: "Cost and fit", title: "What more money buys", enough: (amount: string) => `Paying more than ${amount} gets you nothing that fits better today.`,
+    next: (amount: string, points: number) => `The next better one costs ${amount} more a month, for ${count("en", points, "point", "points")} of fit.`,
+    how: "Each dot is a home, and the line joins the best for their price.", drag: "Drag your budget to see what changes.",
+    alt: (n: number) => `${homes(n)} by monthly cost and fit. The list below has the same homes.`, fit: "Fit", budget: "Budget", point: (price: string, fit: number) => `${price} a month, fit ${fit}`,
+  },
+  income: {
+    title: "Every home here has an income limit", why: "Say who will live there and what you earn together before tax, and you only see homes you can apply for. It stays on this page.",
+    people: "People", amount: { month: "Income, a month", year: "Income, a year" }, submit: "Show mine",
+    label: "Who can apply", only: (who: string) => `Only homes that <b>${who}</b> can apply for.`, who: (n: number, income?: string, per?: "month" | "year") => income ? `${people(n)}, ${income} a ${per}` : people(n),
+    change: "Change", all: "Show all", any: "Any income",
+    limits: { month: "Household income before tax, a month", year: "Household income before tax, a year" }, household: "Any household",
+    between: (low: string, high: string) => `${low} to ${high}`, most: (high: string) => `Up to ${high}`, least: (low: string) => `From ${low}`, none: "No limit",
+  },
+  home: {
+    back: (n: number) => `Back to ${homes(n)}`, all: "All homes", save: "Save", saved: "Saved", publisher: "See it at the publisher", unpriced: "Price not stated",
+    plan: (home: string, time: string) => `${home} and the buildings around it at ${time}`, season: "Season", days: ["21 Dec", "21 Mar", "21 Jun"], time: "Time of day",
+    /** `side` comes with its article, "the south and west side". */
+    lit: (side: string, floor?: number) => `Sun on ${side}${floor != null ? `, seen from floor ${floor}` : ""}.`, blocked: "The buildings around it take the sun now.", down: "The sun is down.",
+    cost: "What it costs each month", estimate: "(estimate)", access: "How you get it", ask: "Ask before you decide",
+    serves: (fit: number) => `How it serves you: ${fit} of 100`, basis: { published: "Stated by the publisher", computed: "Calculated from maps", unknown: "Not known" },
+    sun: "Hours of sun, side by side", facing: "Facing", sunNote: (floor: number | undefined, assumed: boolean) => `On a clear day, at ${floor == null ? "a middle floor" : floor <= 0 ? "street level" : `floor ${floor}`}. ${assumed ? "Some heights around it are assumed. " : ""}The publisher does not say which side the home faces.`,
+    around: "Around it", near: { transit: "Transit", grocery: "Groceries", park: "Park", water: "Water", school: "School", gym: "Gym" }, toCentre: (minutes: number, place: string) => `about ${minutes} min to ${place}`,
+    against: "Against your best one", thisOne: "This one", monthly: "Each month", fit: "Fit", size: "Size", to: (place: string) => `To ${place}`, minutes: (n: number) => `${n} min`,
+    sides: (home: string) => `Sun on each side of ${home}, clear day in March.`, /** `side` is the bare direction, "south". */
+    hours: (side: string, hours: string) => `${side} ${hours} hours`, gone: "Home no longer listed",
+  },
+  auth: {
+    in: "Welcome back", up: "Create your account", reset: "Reset your password", sent: "Check your inbox",
+    why: "Keep the homes you like and open them on any device.", whySave: "Sign in to save this home.", whyReset: "Enter your account email to request a reset link.",
+    sentReset: (email: string) => `If <b>${email}</b> has an account, you’ll receive a reset link. Open it in this browser.`, sentUp: (email: string) => `Check <b>${email}</b> for a confirmation link. Open it in this browser to finish signing up.`,
+    email: "Email address", emailWrong: "Enter your full email address, such as name@example.com.", password: "Password", passwordHint: "Use at least 10 characters.", passwordWrong: "Enter your password.", show: "Show password", hide: "Hide password",
+    forgot: "Forgot password?", wait: "Please wait…", sendReset: "Send reset link", create: "Create account", signIn: "Sign in",
+    ready: "Ready to continue?", have: "Already have an account?", isNew: "New to DeepHome?", toUp: "Create an account", useEmail: "Use email instead",
+    key: "Use a private sign-in key", keyUp: "Create an account without email", again: "Request another link", sending: "Sending…", resent: "Another link was requested.", close: "Close",
+    keyIn: "Sign in with your key", keyNew: "Create a private account", keySave: "Save your sign-in key",
+    keyInWhy: "Enter the key you saved when you created your private account.", keyNewWhy: "Save homes across devices with one private key. You can get started immediately, without an email address.",
+    keySaveWhy: "Keep this key in your password manager before continuing. Anyone with it can open your account. DeepHome can’t replace a lost key.",
+    keyLabel: "Sign-in key", keyYours: "Your sign-in key", keyWrong: "Enter your complete sign-in key, starting with dh1_.", keyMake: "Create private account", keyMaking: "Creating account…", keyCopy: "Copy key", keyCopied: "Copied", keySaved: "I’ve saved my key", keyEnter: "Sign in with key", keyEntering: "Signing in…", keyHave: "Already have a key? Sign in",
+    newPassword: "Choose a new password", newLabel: "New password", newSave: "Save password", newSaving: "Saving…", newDone: "Password updated", newDoneWhy: "Use it the next time you sign in.", newChecking: "Checking your link…", newExpired: "This link has expired. Request another one to reset your password.", newKeyAccount: "Your private account uses the sign-in key you saved, so it has no password.", seeSaved: "View your saved homes",
+    problems: {
+      link: "This link could not start a session in this browser. If you confirmed your email, sign in here. You can request a new link if needed.",
+      invalid_credentials: "The email or password is incorrect.", weak_password: "Choose a longer password that is harder to guess.", user_already_exists: "An account already uses this email. Sign in to continue.", email_not_confirmed: "Confirm your email before signing in.",
+      over_request_rate_limit: "Too many attempts. Wait a moment, then try again.", over_email_send_rate_limit: "Email delivery is at capacity. Try again later, or create an account with a private sign-in key.", resend: "Another email could not be sent right now. Please try again later.",
+      unreachable: "We couldn’t reach your account. Please try again.", unavailable: "Accounts are temporarily unavailable. Please try again shortly.", notSaved: "You are signed in, but this home could not be saved. Select its heart again.",
+      keyMany: "Too many accounts were created recently. Try again later or use email.", keyNone: "A sign-in key could not be issued. Try again or use email.", keyRefused: "That key could not sign you in. Check that you copied the complete key.", copy: "Select the key and copy it manually.",
+      same_password: "Choose a different password from your current one.", newFailed: "We couldn’t update your password. Request a new reset link and try again.",
+    },
+  },
+  account: { title: "Account", out: "You are not signed in.", key: "Private key account", saved: "Saved homes", signOut: "Sign out", signingOut: "Signing out…", failed: "Sign out failed. Try again." },
+  saved: {
+    title: "Saved homes", signedOut: "Sign in to keep homes here and open them on any device.", empty: "Homes you save appear here.", find: "Find a home", loading: "Loading your saved homes",
+    failed: "Your saved homes could not be loaded. Check your connection.", unsaved: "This change could not be saved. Please try again.", retry: "Try again", nothing: "Nothing saved any more.", choose: "Choose two or three to compare them.",
+    compareAll: (n: number): string => n === 2 ? "Compare both" : "Compare all three", gone: "No longer listed", goneWhy: "These are not among the homes DeepHome can check today, so they are probably taken.", goneHome: "A home that was taken down",
+    earlier: (city: string) => `${city}, from our earlier Canadian list`, on: (day: string) => `Saved ${day}`, ask: (publisher: string) => `Ask ${publisher}`, thePublisher: "the publisher", remove: "Remove", removeOne: (home: string) => `Remove ${home} from saved`, again: (home: string) => `Save ${home} again`,
+    compare: "Compare", one: "Choose one more", clear: "Clear", taken: (when: string) => `${when}. Probably taken.`, sun: (hours: string) => `${hours} of sun in March`, toCentre: (minutes: number, place: string) => `${minutes} min to ${place}`,
+    side: (n: number) => `${n === 2 ? "Two" : "Three"} homes side by side`, back: "All saved homes", unknown: "Not known",
+    rows: { cost: "Cost", size: "Size", floor: "Floor", sun: "Sun in March", centre: "To the centre", given: "How it is given out" }, asking: "asking price", month: "a month", part: (label: string, amount: string, estimate?: boolean) => `${label} ${amount}${estimate ? ", estimate" : ""}`,
+    street: "Street level", floors: (floor: number, of?: number) => of ? `${floor} of ${of}` : String(floor), lift: "With a lift", noLift: "No lift", hours: (low: string, high?: string) => high ? `${low} to ${high} h` : `${low} h`,
+    note: "Sun is for a clear day and runs from the darkest side of the building to the brightest, because publishers rarely say which side the home is on. <a>How we calculate</a>",
+  },
+  lost: { title: "There is nothing at this address", why: "The link may be old or mistyped. If it led to a home, that home is no longer listed.", action: "Search homes",
+    home: "This home is no longer listed", homeWhy: "Its publisher took it down, or we could not confirm that it is still available. DeepHome only keeps homes it can check.", today: "See homes available today" },
+};
+export type Messages = typeof en;

@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
-import { SavedList } from "@/components/discovery/SavedList";
+import type { Metadata } from "next";
+import { Page } from "@/components/pages/Page";
+import { SavedList } from "@/components/pages/SavedList";
+import { pageLang } from "@/lib/language";
+import { messages } from "@/src/messages";
 
-export const metadata = { title: "Saved properties" };
-export default function SavedPage() {
-  return <><Header active="saved"/><main className="dh-shell dh-saved"><h1>Saved properties</h1><Suspense fallback={<p>Loading saved properties…</p>}><SavedList/></Suspense></main><Footer/></>;
-}
+export const generateMetadata = async (): Promise<Metadata> => ({ title: messages[await pageLang()].saved.title });
+export default function SavedPage() { return <Page><Suspense><SavedList/></Suspense></Page>; }

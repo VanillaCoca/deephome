@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { loginUrl, safePropertyId, safeReturnPath } from "@/lib/account-navigation";
+import { safePropertyId, safeReturnPath, signInUrl } from "@/lib/account-navigation";
 import { saveHome } from "@/lib/saved-homes";
 
 export async function GET(request: Request) {
@@ -19,5 +19,5 @@ export async function GET(request: Request) {
       return NextResponse.redirect(new URL(next, url.origin));
     }
   }
-  return NextResponse.redirect(new URL(loginUrl(next, property || undefined) + "&error=link", url.origin));
+  return NextResponse.redirect(new URL(signInUrl(next, "failed", property), url.origin));
 }

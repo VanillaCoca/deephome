@@ -15,8 +15,14 @@ export function safePropertyId(value: string | null) {
   return value && /^[a-z0-9][a-z0-9_.:-]{0,199}$/i.test(value) ? value : null;
 }
 
-export function loginUrl(path: string, property?: string) {
-  const params = new URLSearchParams({ next: safeReturnPath(path) });
-  if (property && safePropertyId(property)) params.set("save", property);
-  return `/login?${params.toString()}`;
+/** What the sign-in dialog can open with. "failed" is an e-mail link that did not work, "password" comes from a reset link. */
+export const signInViews = ["in", "up", "key", "newKey", "password", "failed"] as const;
+export type SignInView = (typeof signInViews)[number];
+
+/** Signing in is a dialog over whatever page somebody is on. An address like this opens it, for e-mails and old links. */
+export function signInUrl(path: string | null, view: SignInView = "in", property?: string | null) {
+  const url = new URL(safeReturnPath(path), "https://deephome.invalid");
+  url.searchParams.set("signin", view);
+  if (property && safePropertyId(property)) url.searchParams.set("save", property);
+  return url.pathname + url.search + url.hash;
 }

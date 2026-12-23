@@ -1,15 +1,15 @@
-import { searchProperties } from "@/src/catalog/search";
-import { Explorer } from "@/components/discovery/Explorer";
-import { Header, Footer } from "@/components/discovery/SiteChrome";
+import { cookies, headers } from "next/headers";
+import index from "@/public/markets/index.json";
+import { SearchApp } from "@/components/search/SearchApp";
+import { modelReady } from "@/lib/model";
+import type { Market } from "@/src/engine/types";
 
-export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const raw = await searchParams;
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === "string") params.set(key, value);
-  }
-  params.set("limit", "12");
-  const data = searchProperties(params);
-  params.delete("limit");
-  return <><Header active="explore"/><Explorer search={params.toString()} data={data}/><Footer/></>;
+const markets = index as unknown as Market[];
+/** Where to start: the place they picked last, else the largest one in their country, else the largest one. */
+async function startPlace() {
+  const picked = (await cookies()).get("place")?.value, country = (await headers()).get("x-vercel-ip-country");
+  return (markets.find(m => m.id === picked) ?? markets.find(m => m.country === country) ?? markets[0]).id;
+}
+export default async function Page() {
+  return <SearchApp markets={markets} model={await modelReady()} start={await startPlace()}/>;
 }

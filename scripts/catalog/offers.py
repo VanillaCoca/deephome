@@ -1,9 +1,11 @@
 """Read published offer facts. Exclude unavailable unit types, closed tenders and pending sales."""
 import hashlib
+import html
 import io
 import json
 import re
-from datetime import datetime, timezone, timedelta
+import sys
+from datetime import date, datetime, timezone, timedelta
 from urllib.parse import urlencode, urljoin
 
 from bs4 import BeautifulSoup
@@ -14,6 +16,8 @@ SASK = "https://www.saskatoon.ca/business-development/land-development/infill-an
 WINNIPEG = "https://www.winnipeg.ca/building-development/doing-business-city/city-property/property-sale"
 MONTREAL = "https://www.omhm.qc.ca/en/submit-application/available-housing"
 NS_TRUST = "https://rentals.housingtrustns.ca/"
+METROLIST = "https://www.boston.gov/metrolist/"
+METROLIST_FEED = METROLIST + "api/v1/developments?_format=json"
 
 
 def text(tag):
@@ -27,6 +31,13 @@ def slug(s):
 def amount(s):
     m = re.search(r"\$\s*([\d,]+(?:\.\d{2})?)", s)
     return float(m[1].replace(",", "")) if m else None
+
+
+def by_layout(price, lowest):
+    """State the lowest price of each bedroom count, unless none of them carries the price of the record."""
+    if price is None or price not in lowest.values():
+        return {}
+    return {"layouts": [{"bedrooms": beds, "price": lowest[beds]} for beds in sorted(lowest)]}
 
 
 def nova_scotia(get):
@@ -72,6 +83,7 @@ def nova_scotia(get):
             features = amenities + ([f"{bathrooms[1]} bath"] if bathrooms else [])
             yield dict(id="ns-"+uid, title=addr, address=addr, city=city, province="NS", neighbourhood=None,
                        kind=kind, status="for-rent", price=price, pricePeriod="month", priceQualifier="from", bedrooms=beds, features=features,
+                       **by_layout(price, {beds[0]: price}),
                        latitude=float(geo["latitude"]) if geo.get("latitude") else None,
                        longitude=float(geo["longitude"]) if geo.get("longitude") else None,
                        description="The Housing Trust lists vacancies for this floor plan. The displayed monthly rent is the advertised starting rate. Check the provider for unit availability, income requirements and final pricing.",
@@ -135,6 +147,7 @@ def edmonton(get):
             yield dict(id=uid, title=name, address=addr, city="Edmonton", province="AB", neighbourhood=details.get("Neighbourhood"),
                        kind={"Apartments": "Apartment", "Townhomes": "Townhouse"}.get(details.get("Housing Type"), "Rental"),
                        status="for-rent", price=price, pricePeriod="month", bedrooms=beds, features=features_for_layout,
+                       **by_layout(price, {beds[0]: price}),
                        description=desc, latitude=point.get("lat"), longitude=point.get("lng"), source="HomeEd", sourceUrl=url)
 
 
@@ -311,3 +324,168 @@ def winnipeg(get):
                    longitude=float(geo["longitude"]) if geo.get("longitude") else None,
                    features=["Municipal sale"], description="The City of Winnipeg lists this property in its residential sale inventory. The official sale package contains the parcel details, purchase conditions and submission instructions.",
                    source="City of Winnipeg", sourceUrl=url)
+
+
+def plain(value):
+    """Feed text without markup. Entities are decoded first so an escaped tag is removed as well."""
+    decoded = html.unescape("" if value is None else str(value))
+    return " ".join(re.sub(r"[<>`]", " ", text(BeautifulSoup(decoded, "html.parser"))).split())
+
+
+def street_line(address, *places):
+    """Drop the town, state and country that some rows repeat after the street."""
+    address = address.strip(",; ")
+    for place in filter(None, ["USA", "MA", *places]):
+        shorter = re.sub(rf"[\s,;]+{re.escape(place)}\.?$", "", address, flags=re.I)
+        # Keep a neighbourhood such as South Boston whole, and a street that shares the town's name.
+        if re.search(r"\d.*[a-z]{2}", shorter, re.I) and not re.search(r"\b(?:north|south|east|west)$", shorter, re.I):
+            address = shorter
+    return address
+
+
+def metrolist_price(unit, rate):
+    """Return the published dollar amount, or None with the share of income a tenant pays if that is given instead."""
+    value = plain(unit.get("price"))
+    share = re.search(r"(\d+(?:\.\d+)?)\s*% of (?!(?:the )?area)[a-z ]*income", value, re.I)
+    if share:
+        return None, share[1]
+    figure = re.fullmatch(r"\$?\s*(\d[\d,]*(?:\.\d+)?)", value)
+    price = float(figure[1].replace(",", "")) if figure and unit.get("priceRate") == rate else 0
+    return price or None, None
+
+
+def spread(values, form="${:,.0f}"):
+    ends = [form.format(v) for v in (min(values), max(values))]
+    return " to ".join(dict.fromkeys(ends))
+
+
+def day(value):
+    return f"{value:%B} {value.day}, {value.year}"
+
+
+def metrolist_deadline(row):
+    return date.fromisoformat(row["applicationDueDate"]) if row.get("applicationDueDate") else None
+
+
+def boston(get, now=None):
+    now = now or datetime.now(timezone.utc)
+    rows = get(METROLIST_FEED).json()
+    if not isinstance(rows, list):
+        raise ValueError("Unexpected Metrolist feed.")
+    developments = {}
+    rejected = 0
+    for row in rows:
+        city, neighbourhood = plain(row.get("city")), plain(row.get("neighborhood")) or None
+        address = street_line(plain(row.get("streetAddress")), neighbourhood, city)
+        try:
+            due = metrolist_deadline(row)
+        except ValueError:
+            # A deadline that cannot be read cannot be honoured.
+            address = None
+        # The feed writes an all-digit slug as a number.
+        slug = str(row.get("slug"))
+        if not address or not city or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug) or row["offer"] not in {"rent", "sale"}:
+            rejected += 1
+            continue
+        if due and due < now.date():
+            continue
+        title = plain(row.get("title")) or address
+        # One development can be listed twice. A vacancy and a waitlist stay apart, since a record states one availability.
+        availability = {"first": "available", "lottery": "available", "waitlist": "waitlist"}.get(row["assignment"])
+        key = "|".join([title, address, city, row["offer"], availability or ""]).casefold()
+        base = dict(id="bos-"+hashlib.sha256(key.encode()).hexdigest()[:14], title=title, address=address, city=city, province="MA",
+                    country="US", currency="USD", neighbourhood=neighbourhood, **({"availability": availability} if availability else {}))
+        developments.setdefault(key, (base, []))[1].append({**row, "slug": slug})
+    if rejected:
+        print(f"::warning::Metrolist: {rejected} of {len(rows)} listings lack a usable address, page or deadline", file=sys.stderr)
+    # A changed feed must count as an outage. It must not look like a mass withdrawal.
+    if not developments or rejected > len(rows) / 2:
+        raise ValueError("Too few usable Metrolist listings.")
+    for base, listings in developments.values():
+        yield {**base, **metrolist_terms(listings)}
+
+
+def metrolist_terms(listings):
+    """Combine the listings of one development. The page, price and deadline all come from its cheapest listing."""
+    sale = listings[0]["offer"] == "sale"
+    noun, rate = ("Price", "once") if sale else ("Rent", "monthly")
+    layouts, shares, unpriced, cheapest = {}, set(), 0, {}
+    for row in listings:
+        for unit in row["units"]:
+            price, share = metrolist_price(unit, rate)
+            if type(unit["bedrooms"]) is int:
+                layouts.setdefault(unit["bedrooms"], set()).update([price] if price else [])
+            if price:
+                cheapest[row["slug"]] = min(price, cheapest.get(row["slug"], price))
+            elif share:
+                shares.add(share)
+            else:
+                unpriced += 1
+    # Of two equal prices, the later deadline leaves more time to apply. No deadline is the latest of all.
+    lead = min(listings, key=lambda r: (cheapest.get(r["slug"], float("inf")), -(metrolist_deadline(r) or date.max).toordinal(), r["slug"]))
+    prices = {price for found in layouts.values() for price in found} | set(cheapest.values())
+    price = min(prices, default=None)
+    units = [unit for row in listings for unit in row["units"]]
+    restricted = all(row.get("incomeRestricted") is True for row in listings)
+    deadlines = [due for due in map(metrolist_deadline, listings) if due]
+    due = metrolist_deadline(lead)
+
+    features = []
+    if lead["assignment"] in {"waitlist", "first", "lottery"}:
+        features.append({"waitlist": "Waitlist", "first": "First come, first served", "lottery": "Homes assigned by lottery"}[lead["assignment"]])
+    for share in sorted(shares):
+        features.append(f"{'Some rents are' if price else 'Rent is'} {share}% of income")
+    if unpriced:
+        features.append(f"Some {noun.lower()}s not published" if price or shares else f"{noun} not published")
+    levels = [unit["amiQualification"] for unit in units if unit.get("amiQualification")]
+    if restricted and levels:
+        features.append(f"Income-restricted at {spread(levels, '{}%')} of area median income")
+    age = re.search(r"\((\d\d)\+\)", plain(lead["title"]))
+    if age:
+        features.append(f"Older adults, {age[1]} and over")
+    if units and all(str(unit.get("wheelchairAccess")).lower() == "true" for unit in units):
+        features.append("Wheelchair-accessible building")
+    if any(str(unit.get("ada-m")).lower() == "true" for unit in units):
+        features.append("Accessible units built out for mobility impairments")
+    # Only amenities that every listing of the development shares.
+    amenities = [[plain(item) for item in plain(row.get("features")).split(",")] for row in listings]
+    features += [item for item in amenities[0] if item and all(item in others for others in amenities)]
+    included = {"Water/Sewer": "Water and sewer", "Electric": "Electricity", "Heat & Hot Water": "Heat and hot water"}
+    utilities = [[plain(item) for item in plain(row.get("utilities")).split(",")] for row in listings]
+    features += [f"{included.get(item, item)} included" for item in utilities[0] if item and all(item in others for others in utilities)]
+
+    names = {beds: "studio" if beds == 0 else f"{beds}-bedroom" for beds in sorted(layouts)}
+    priced = [f"{name} {spread(layouts[beds])}" for beds, name in names.items() if layouts[beds]]
+    homes = "homes for sale" if sale else "rental homes"
+    desc = {"waitlist": f"The City of Boston's Metrolist has a waitlist for {homes} here. This is not a vacancy.",
+            "first": f"The City of Boston's Metrolist lists {homes} here, first come, first served.",
+            "lottery": f"The City of Boston's Metrolist lists {homes} here, assigned by lottery."}.get(
+                lead["assignment"], f"The City of Boston's Metrolist lists {homes} here.")
+    if priced:
+        desc += f" Published {'prices' if sale else 'monthly rents'}: {', '.join(priced)}."
+    incomes = [unit["incomeQualification"] for unit in units if unit.get("incomeQualification")]
+    if restricted and incomes and len(incomes) == len(units):
+        desc += f" Published minimum yearly income: {spread(incomes)}."
+    pages = {row["slug"] for row in listings}
+    if len(pages) > 1:
+        desc += f" Metrolist has {len(pages)} listings for this address. The linked page has the {'lowest price' if price else 'last deadline'}."
+    desc += f" Apply by {day(due)}." if due else " No application deadline is published."
+    if lead.get("listingDate"):
+        desc += f" Listed {day(datetime.fromisoformat(lead['listingDate']))}."
+    desc += " Check the listing for eligibility and how to apply."
+
+    terms = dict(kind={"apt": "Apartment"}.get(lead.get("type"), "Residential property" if sale else "Rental"),
+                 status="for-sale" if sale else "for-rent", price=price, pricePeriod="sale" if sale else "month",
+                 bedrooms=sorted(layouts), features=features, description=desc,
+                 **by_layout(price, {beds: min(found, default=None) for beds, found in layouts.items()}),
+                 source="City of Boston Metrolist", sourceUrl=METROLIST + "search/housing/" + lead["slug"])
+    if len(prices) > 1:
+        terms["priceQualifier"] = "from"
+    if restricted:
+        terms["incomeRestricted"] = True
+    if due:
+        terms["applyBy"] = due.isoformat()
+    if deadlines:
+        # The first listing to close can change the price and the layouts, so the record is rebuilt after it.
+        terms["expiresAt"] = f"{min(deadlines).isoformat()}T23:59:59+00:00"
+    return terms

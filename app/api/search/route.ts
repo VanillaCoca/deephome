@@ -3,7 +3,8 @@ import { searchProperties } from "@/src/catalog/search";
 
 const keys = ["q","intent","city","status","feature","minBeds","minPrice","maxPrice","limit","topK","offset","sort"];
 export function GET(req: Request) {
-  return NextResponse.json(searchProperties(new URL(req.url).searchParams));
+  // Public, read-only data without cookies: the website shows live results from it.
+  return NextResponse.json(searchProperties(new URL(req.url).searchParams), { headers: { "Access-Control-Allow-Origin": "*" } });
 }
 export async function POST(req: Request) {
   let data;

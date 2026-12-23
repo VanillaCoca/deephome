@@ -1,9 +1,11 @@
 /** Translate everyday housing requests into conditions we can verify in the catalog. */
-export const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’']/g, "").replace(/[‑–—-]/g, " ");
+import { inOrder, normalize, Traced, type Range, type Span } from "./trace";
+
+export { normalize };
 export const tokens = (value: string) => normalize(value).match(/[\p{L}\p{N}]+/gu) || [];
 
 export const concepts = [
-  { key: "workspace", label: "Dedicated workspace", ask: /\b(?:work(?:ing)? from home|home office|office space|den)\b|居家办公|书房/i, fact: /\bden\b|home office|office space/ },
+  { key: "workspace", label: "Dedicated workspace", ask: /\b(?:work(?:ing)? from home|home office|office space|(?:place|room|space) to work|den)\b|居家办公|书房/i, fact: /\bden\b|home office|office space/ },
   { key: "storage", label: "Storage", ask: /\b(?:storage|room for my things|locker)\b|储物|收纳/i, fact: /storage|locker/ },
   { key: "in-suite-laundry", label: "In-suite laundry", ask: /\b(?:in (?:suite|unit) (?:laundry|washer)|own washer|private laundry)\b|室内洗衣|独立洗衣/i, fact: /in (?:suite|unit) laundry|laundry in (?:suite|unit)/ },
   { key: "parking-included", label: "Parking included", ask: /\b(?:free parking|parking included|included parking)\b|免费停车/i, fact: /parking included|free parking|included parking/ },
@@ -14,7 +16,7 @@ export const concepts = [
   { key: "balcony", label: "Balcony", ask: /\bbalcon(?:y|ies|s)?\b|阳台/i, fact: /balcon/ },
   { key: "parking", label: "Parking", ask: /\b(?:parking(?: space)?|somewhere to park|car space)\b|车位|停车/i, fact: /parking/ },
   { key: "elevator", label: "Elevator", ask: /\b(?:elevators?|lifts?|no stairs)\b|电梯/i, fact: /elevator|lift access/ },
-  { key: "pets", label: "Pets allowed", ask: /\b(?:pet ?friendly|pets? allowed|pets?|dog ?friendly|dogs?|cat ?friendly|cats?)\b|宠物|养狗|养猫/i, fact: /pet friendly|pets? (?:permitted|allowed)|(?:dog|cat)s? (?:welcome|allowed)/ },
+  { key: "pets", label: "Pets allowed", ask: /\b(?:(?:room|space|place) for (?:(?:the|an?|my|our|one|two|three|\d+) )?(?:dogs?|cats?|pets?)|(?:pet|dog|cat) ?friendly|(?:pets?|dogs?|cats?)(?: (?:are |is )?(?:allowed|permitted|welcome|ok|okay))?)\b|宠物|养狗|养猫/i, fact: /pet friendly|pets? (?:permitted|allowed)|(?:dog|cat)s? (?:welcome|allowed)/ },
   { key: "laundry", label: "Laundry", ask: /\b(?:laundry|washing machine|washer)\b|洗衣/i, fact: /laundry|washer/ },
   { key: "heat", label: "Heat included", ask: /\bheat(?:ing)? included\b|包暖气/i, fact: /heat.*included|includes heat/ },
   { key: "electricity", label: "Electricity included", ask: /\b(?:electricity|hydro) included\b|包电/i, fact: /(?:hydro|electricity) included/ },
@@ -29,70 +31,85 @@ export const concepts = [
   { key: "transit", label: "Within 1 km of rail transit", ask: /\b(?:public (?:transportation|transport|transit)|rapid transit|subways?|skytrain|metro|ttc|transit|train station|car free|without a car)\b|轨道交通|地铁|天车|轻轨/i, fact: /$^/ },
 ];
 export type Concept = typeof concepts[number];
-const cityAliases: Record<string, string[]> = {
-  Toronto: ["多伦多"], Vancouver: ["温哥华"], Edmonton: ["埃德蒙顿"], Saskatoon: ["萨斯卡通"], Winnipeg: ["温尼伯"], Calgary: ["卡尔加里"], Ottawa: ["渥太华"], Montreal: ["蒙特利尔"],
+export const cityAliases: Record<string, string[]> = {
+  Toronto: ["多伦多"], Vancouver: ["温哥华"], Edmonton: ["埃德蒙顿"], Saskatoon: ["萨斯卡通"], Winnipeg: ["温尼伯"], Calgary: ["卡尔加里"], Ottawa: ["渥太华"], Montreal: ["蒙特利尔"], Boston: ["波士顿"], Cambridge: ["剑桥"],
 };
 const numbers: Record<string, number> = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,一:1,两:2,二:2,三:3,四:4,五:5,六:6};
 const stop = new Set(("a an the i id im we wed my our is it am in on near by around close with for of at to from and or that me show find looking want need must have would like ideally prefer preferably place places property properties home homes house houses housing building buildings canada canadian within where walk walking distance steps short next easy access friendly more please has includes included for which as can live do cad dollars month monthly per about somewhere").split(" "));
 const statusPatterns = [
-  ["housing-directory", /\b(?:housing directory|directory|wait\s?list)\b|住房名录|名录/gi],
+  ["housing-directory", /\b(?:housing directory|directory)\b|住房名录|名录/gi],
+  ["waitlist", /\b(?:wait(?:ing)?\s?lists?|liste dattente)\b|轮候|候补/gi],
   ["for-rent", /\b(?:for rent|to rent|rentals?|rent(?:ing)?|lease)\b|出租|租房|租/gi],
   ["for-sale", /\b(?:for sale|to buy|buy(?:ing)?|purchase|sale)\b|出售|买房|买/gi],
 ] as const;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function localize(query: string) {
-  return normalize(query)
-    .replace(/\bmoins de\b/g," under ")
-    .replace(/\b(?:pres (?:du|de la|des|de)|proche (?:du|de la|des|de))\b/g, " near ")
-    .replace(/\ba louer\b|\blocation\b/g," for rent ").replace(/\ba (?:acheter|vendre)\b/g," for sale ")
-    .replace(/\b(?:stationnement|parking) inclus\b/g," parking included ").replace(/\bstationnement\b/g," parking ")
-    .replace(/\bfauteuil roulant\b/g,"wheelchair").replace(/\bascenseur\b/g,"elevator")
-    .replace(/\bparcs?\b/g,"park").replace(/\bchambres?\b/g,"bedrooms").replace(/\bdeux\b/g,"two").replace(/\btrois\b/g,"three")
-    .replace(/\b(?:appartements?)\b/g,"apartment").replace(/\b(?:logements?|je|cherche|avec|et|des?|du|une?|au|la|le|dans|pour)\b/g," ")
-    .replace(/(?:低于|最多|不高于|不超过)\s*/g," under ")
-    .replace(/([\d,.]+\s*(?:万)?)\s*(?:加元|元|刀)?\s*(?:以内|以下)/g," under $1 ")
-    .replace(/月租(?:金)?/g," rent ").replace(/(?:加元|每月|一个月)/g," ");
+function localize(query: Traced) {
+  return query
+    .reword(/\bmoins de\b/g," under ")
+    .reword(/\b(?:pres (?:du|de la|des|de)|proche (?:du|de la|des|de))\b/g, " near ")
+    .reword(/\ba louer\b|\blocation\b/g," for rent ").reword(/\ba (?:acheter|vendre)\b/g," for sale ")
+    .reword(/\b(?:stationnement|parking) inclus\b/g," parking included ").reword(/\bstationnement\b/g," parking ")
+    .reword(/\bfauteuil roulant\b/g,"wheelchair").reword(/\bascenseur\b/g,"elevator")
+    .reword(/\bparcs?\b/g,"park").reword(/\bchambres?\b/g,"bedrooms").reword(/\bdeux\b/g,"two").reword(/\btrois\b/g,"three")
+    .reword(/\b(?:appartements?)\b/g,"apartment").take(/\b(?:logements?|je|cherche|avec|et|des?|du|une?|au|la|le|dans|pour)\b/g)
+    .reword(/(?:低于|最多|不高于|不超过)\s*/g," under ")
+    .reword(/([\d,.]+\s*(?:万)?)\s*(?:加元|元|刀)?\s*(?:以内|以下)/g, match => " under " + match[1] + " ")
+    .reword(/月租(?:金)?/g," rent ").take(/(?:加元|每月|一个月)/g);
 }
 
-export function interpret(params: URLSearchParams, cities: string[]) {
-  let text = localize((params.get("q") || params.get("intent") || "").slice(0,350));
+const typedQuery = (params: URLSearchParams) => (params.get("q") || params.get("intent") || "").slice(0,350);
+export const traceQuery = (params: URLSearchParams) => Traced.normalized(typedQuery(params));
+const dollars = (amount: number) => "$" + amount.toLocaleString("en-CA");
+
+/**
+ * `spans` are the words that decided a condition. `termSpans` are the words left over, which are looked up as
+ * plain text in each record. A word that a filter overruled is in neither.
+ */
+export function interpret(params: URLSearchParams, cities: string[], query = traceQuery(params)) {
+  let text = localize(query);
   const interpreted: string[] = [];
+  const spans: Span[] = [];
+  const mark = (key: string, label: string, ranges: Range[]) => spans.push(...ranges.map(([start, end]) => ({ start, end, label, key })));
   let city = params.get("city")?.trim() || "";
   for (const name of new Set([...cities, ...Object.keys(cityAliases)])) {
     const pattern = new RegExp(["\\b"+esc(normalize(name))+"\\b", ...(cityAliases[name] ?? [])].join("|"), "gi");
-    if (pattern.test(text)) {
+    text = text.take(pattern, (_, ranges) => {
       city ||= name;
-      text = text.replace(pattern, " ");
-    }
+      if (normalize(city) === normalize(name)) mark("city", name, ranges);
+    });
   }
   if (city) interpreted.push(city);
   let maxPrice = positive(params.get("maxPrice"));
   let minPrice = positive(params.get("minPrice"));
   const money = (amount: string, unit?: string) => Number(amount.replaceAll(",","")) * ({k:1e3,thousand:1e3,m:1e6,million:1e6,"万":1e4}[unit ?? ""] ?? 1);
-  text = text.replace(/\bbetween\s*\$?([\d,.]+)\s*(k|m|万)?\s+and\s+\$?([\d,.]+)\s*(k\b|m\b|万)?/i, (_, low, lowUnit, high, highUnit) => {
-    minPrice ??= money(low,lowUnit || highUnit); maxPrice ??= money(high,highUnit);
-    return " ";
+  text = text.take(/\bbetween\s*\$?([\d,.]+)\s*(k|m|万)?\s+and\s+\$?([\d,.]+)\s*(k\b|m\b|万)?/i, ([, low, lowUnit, high, highUnit], ranges) => {
+    const from = money(low,lowUnit || highUnit), to = money(high,highUnit);
+    if (minPrice == null && maxPrice == null) mark("maxPrice", dollars(from) + " to " + dollars(to), ranges);
+    minPrice ??= from; maxPrice ??= to;
   });
-  text = text.replace(/(?:\b(?:over|above|at least|more than)\s*\$\s*|高于\s*)([\d,.]+)\s*(million|thousand|k\b|m\b|万)?/i, (_, amount, unit) => {
-    minPrice ??= money(amount,unit); return " ";
+  text = text.take(/(?:\b(?:over|above|at least|more than)\s*(?:(?:usd?|cad?)\s*)?\$\s*|高于\s*)([\d,.]+)\s*(million|thousand|k\b|m\b|万)?/i, ([, amount, unit], ranges) => {
+    if (minPrice == null) mark("minPrice", "From " + dollars(money(amount,unit)), ranges);
+    minPrice ??= money(amount,unit);
   });
-  const budget = /(?:\b(?:under|below|up to|at most|less than|budget(?: of)?)\s*(?:cad\s*)?\$?\s*|\$\s*|不超过\s*|预算\s*)([\d,]+(?:\.\d+)?)\s*(million|thousand|k\b|m\b|万)?(?:\s*(?:per month|a month|\/mo(?:nth)?))?/i;
-  text = text.replace(budget, (_, amount, unit) => {
+  const budget = /(?:\b(?:under|below|up to|at most|less than|budget(?: of)?)\s*(?:(?:usd?|cad?)\s*)?\$?\s*|(?:\b(?:us|ca)\s*)?\$\s*|不超过\s*|预算\s*)([\d,]+(?:\.\d+)?)\s*(million|thousand|k\b|m\b|万)?(?:\s*(?:per month|a month|\/mo(?:nth)?))?/i;
+  text = text.take(budget, ([, amount, unit], ranges) => {
+    if (maxPrice == null) mark("maxPrice", "Up to " + dollars(money(amount,unit)), ranges);
     maxPrice ??= money(amount,unit);
-    return " ";
   });
-  if (maxPrice != null) interpreted.push("Up to $" + maxPrice.toLocaleString("en-CA"));
-  if (minPrice != null) interpreted.push("From $" + minPrice.toLocaleString("en-CA"));
+  if (maxPrice != null) interpreted.push("Up to " + dollars(maxPrice));
+  if (minPrice != null) interpreted.push("From " + dollars(minPrice));
   let beds = positive(params.get("minBeds"));
   let exact = false;
-  text = text.replace(/(?:(at least|minimum(?: of)?)\s*)?(\d+|one|two|three|four|five|six|[一两二三四五六])\s*(\+)?\s*(?:bedrooms?|beds?|br\b|bd\b|居室|卧室|房|卧)/i, (_, atLeast, n, plus) => {
-    if (beds == null) { beds = numbers[n] ?? Number(n); exact = !(atLeast || plus); }
-    return " ";
+  text = text.take(/(?:(at least|minimum(?: of)?)\s*)?(\d+|one|two|three|four|five|six|[一两二三四五六])\s*(\+)?\s*(?:bedrooms?|beds?|br\b|bd\b|居室|卧室|房|卧)/i, ([, atLeast, n, plus], ranges) => {
+    if (beds != null) return;
+    beds = numbers[n] ?? Number(n); exact = !(atLeast || plus);
+    mark("beds", beds + (exact ? "" : "+") + (beds === 1 && exact ? " bedroom" : " bedrooms"), ranges);
   });
-  text = text.replace(/\b(?:studio|bachelor)(?: apartment)?\b|单间/i, () => {
-    if (beds == null) { beds = 0; exact = true; }
-    return " ";
+  text = text.take(/\b(?:studio|bachelor)(?: apartment)?\b|单间/i, (_, ranges) => {
+    if (beds != null) return;
+    beds = 0; exact = true;
+    mark("beds", "Studio", ranges);
   });
   if (beds != null) interpreted.push(beds === 0 ? "Studio" : String(beds) + (exact ? "" : "+") + " bedrooms");
   let status = params.get("status") || "";
@@ -100,26 +117,45 @@ export function interpret(params: URLSearchParams, cities: string[]) {
   const preferred: Concept[] = [];
   const excluded: Concept[] = [];
   for (const concept of concepts) {
-    const hit = concept.ask.exec(text);
+    const hit = concept.ask.exec(text.text);
     const explicit = params.get("feature") === concept.key;
     if (!hit && !explicit) continue;
-    const prefix = hit ? text.slice(0, hit.index) : "";
-    const negative = !explicit && /(?:\b(?:without|avoid|no|not)\s+(?:a\s+)?|不要|避免|不想要)$/.test(prefix);
-    const optional = !explicit && /(?:\b(?:ideally|preferably|prefer|would like)\s+(?:with\s+|a\s+)?|最好有?|偏好)$/.test(prefix);
+    const prefix = hit ? text.text.slice(0, hit.index) : "";
+    const no = /(?:\b(?:without|avoid|no|not)\s+(?:a\s+)?|不要|避免|不想要)$/.exec(prefix);
+    const ideally = /(?:\b(?:ideally|preferably|prefer|would like)\s+(?:with\s+|a\s+)?|最好有?|偏好)$/.exec(prefix);
+    const negative = !explicit && Boolean(no);
+    const optional = !explicit && Boolean(ideally);
     (negative ? excluded : optional ? preferred : wanted).push(concept);
-    interpreted.push((negative ? "Exclude: " : optional ? "Prefer: " : "") + concept.label);
-    if (hit) text = text.slice(0,hit.index).replace(negative ? /(?:\b(?:without|avoid|no|not)\s+(?:a\s+)?|不要|避免|不想要)$/ : /$^/, " ") + " " + text.slice(hit.index+hit[0].length);
+    const label = (negative ? "Exclude: " : optional ? "Prefer: " : "") + concept.label;
+    interpreted.push(label);
+    if (!hit) continue;
+    const end = hit.index + hit[0].length;
+    // With the filter on, "no balcony" asks for a balcony. Marking it would say the opposite of what happened.
+    if (!(explicit && no)) mark(concept.key, label, text.ranges(negative ? no!.index : optional ? ideally!.index : hit.index, end));
+    text = text.cut(negative ? no!.index : hit.index, end);
   }
   for (const [key, pattern] of statusPatterns) {
-    text = text.replace(pattern, () => { status ||= key; return " "; });
+    text = text.take(pattern, (_, ranges) => {
+      status ||= key;
+      if (status === key) mark("status", statusName(key), ranges);
+    });
   }
-  if (status) interpreted.push(status === "housing-directory" ? "Housing directory" : status === "for-rent" ? "For rent" : "For sale");
+  if (status) interpreted.push(statusName(status));
   const extraFeature = params.get("feature");
-  if (extraFeature && !concepts.some(c => c.key === extraFeature)) text += " " + normalize(extraFeature);
-  text = text.replace(/我想找|我需要|我想|我希望|靠近|附近|想找|希望|需要|最好|有|的|在|和|带|找|住宅|房子/g, " ");
-  const terms = [...new Set(tokens(text).filter(word => !stop.has(word)))];
-  return { city, status, beds, exact, maxPrice, minPrice, wanted, preferred, excluded, terms, interpreted };
+  if (extraFeature && !concepts.some(c => c.key === extraFeature)) text = text.append(" " + normalize(extraFeature));
+  text = text.take(/我想找|我需要|我想|我希望|靠近|附近|想找|希望|需要|最好|有|的|在|和|带|找|住宅|房子/g);
+  const terms = [...new Set(tokens(text.text).filter(word => !stop.has(word)))];
+  const termSpans: Span[] = [];
+  for (const word of text.text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    if (!terms.includes(word[0])) continue;
+    for (const [start, end] of text.ranges(word.index, word.index + word[0].length)) {
+      termSpans.push({ start, end, label: "“" + text.source.slice(start, end) + "” in the record", key: "term" });
+    }
+  }
+  return { city, status, beds, exact, maxPrice, minPrice, wanted, preferred, excluded, terms, interpreted, spans: inOrder(spans), termSpans: inOrder(termSpans) };
 }
+
+const statusName = (status: string) => status === "housing-directory" ? "Housing directory" : status === "waitlist" ? "Waiting list" : status === "for-rent" ? "For rent" : "For sale";
 
 function positive(raw: string | null) {
   if (raw === null || raw.trim() === "") return undefined;

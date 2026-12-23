@@ -1,21 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import { GeistSans } from "geist/font/sans";
-import { Toaster } from "@/components/ui/sonner";
-import "./globals.css";
-import "./discovery.css";
+import localFont from "next/font/local";
+import { SignInProvider } from "@/components/account/SignIn";
+import { LanguageProvider } from "@/components/preferences/Language";
+import { themeScript } from "@/components/preferences/theme";
+import { Theme } from "@/components/pages/Theme";
+import { pageLang } from "@/lib/language";
+import { messages } from "@/src/messages";
+import "@/styles/globals.css";
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://app.deephome.ca"),
-  title: { default: "Deephome | Canadian property search", template: "%s | Deephome" },
-  description: "Find Canadian properties in your own words. Search housing directories and public listings, compare source details and save places.",
-  openGraph: {
-    siteName: "DeepHome",
-    images: [{ url: "/brand/share.png", width: 512, height: 512, alt: "DeepHome" }],
-  },
-};
+const inter = localFont({ src: "./fonts/inter-latin.woff2", weight: "100 900", variable: "--font-inter", adjustFontFallback: "Arial" });
 
-export const viewport: Viewport = { themeColor: "#9ce5c5" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = messages[await pageLang()];
+  return {
+    metadataBase: new URL("https://app.deephome.ca"), title: { default: `DeepHome: ${title}`, template: "%s | DeepHome" }, description,
+    openGraph: { siteName: "DeepHome", images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "DeepHome" }] },
+  };
+}
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en-CA" className={GeistSans.variable}><body className="font-sans antialiased">{children}<Toaster position="bottom-right"/></body></html>;
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await pageLang();
+  return <html lang={lang} className={inter.variable} suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: themeScript }}/></head>
+    <body><Theme/><LanguageProvider lang={lang}><SignInProvider>{children}</SignInProvider></LanguageProvider></body>
+  </html>;
 }
