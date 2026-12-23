@@ -4,6 +4,7 @@
  * decimetres, x east and y north (see src/engine/types.ts).
  */
 import type { LatLon, Plan, Sun } from "../engine/types";
+import type { Lang } from "../i18n";
 
 const rad = Math.PI / 180;
 const FLOOR = 30; // decimetres from one floor to the next
@@ -139,6 +140,12 @@ export function shadowsOf(plan: Plan, sun: SunPosition, longest = 2600): Point[]
 export const litSides = (plan: Plan, floor: number, sun: SunPosition) => sidesOf(plan).filter(side => sun.altitude > LOWEST && turn(sun.azimuth, side.azimuth) < 87
   && side.at.filter(point => horizon(plan, point, heightOf(floor), sun.azimuth) < Math.tan(sun.altitude * rad)).length * 2 > side.at.length);
 
-const words = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"] as const;
-export type Direction = typeof words[number];
-export const direction = (azimuth: number): Direction => words[Math.round(azimuth / 45) % 8];
+const directions: Record<Lang, string[]> = {
+  en: ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
+  "zh-Hans": ["北", "东北", "东", "东南", "南", "西南", "西", "西北"],
+  "zh-Hant": ["北", "東北", "東", "東南", "南", "西南", "西", "西北"],
+  fr: ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"],
+  es: ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"],
+};
+/** The bare word, "south-west". For "the south-west side" see sideName in engine/words. */
+export const direction = (azimuth: number, lang: Lang = "en") => directions[lang][Math.round(azimuth / 45) % 8];

@@ -27,11 +27,15 @@ hover. If a screen shows mint in more than two places, take one away.
 Our changes, all in `styles/deephome.css` after the BoardUI imports:
 
 - The **accent ramp is neutral**: `--color-accent-50` to `-950` are the neutral steps, 500 to 600 near black, so primary
-  buttons, focus rings, selected tabs, switches and sliders are black. In dark mode they invert.
+  buttons, focus rings, selected tabs, switches and sliders are black. In dark mode they invert: white, with black on them
+  (`--color-on-accent`).
 - `--mint: #9deacb`, `--mint-ink: #0e4b38` (type on mint). They are not part of any ramp.
 - Status colours only for real states: errors red. Availability and rank are words, not colours.
 
-Dark mode follows the system and must work everywhere, plans included.
+Dark mode follows the system until somebody picks, and must work everywhere, plans included.
+
+**The logo has one colour**: two glazed stones, black on white and white on black (`components/brand/Logo.tsx`). They stand on
+the line the letters stand on. Never tint them, and never edit the files by hand: `website/brand/build.py` makes them.
 
 ## Components, and where they go
 
@@ -46,7 +50,7 @@ Use the installed source and take away what is not needed. Do not write a lookal
 | The reply | Beautiful UI `stream-text` |
 | A better lever | Beautiful UI `recommendation-card`, with `value-pill` and `entity-chip` inside the sentence |
 | The one question | Beautiful UI `agent-ask` |
-| Sign in | BoardUI `auth-card`, `social-button`, `input-otp` |
+| Sign in | BoardUI `modal` with `input` fields |
 
 Only free BoardUI items. This repository is public, and Pro source must never be in it. Each copied file says where it comes
 from and its licence in the first line. Beautiful UI brings its own tokens (`foundation.css`): map its names to BoardUI's

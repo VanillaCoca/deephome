@@ -1,21 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { loginUrl, safePropertyId } from "@/lib/account-navigation";
-import { saveHome } from "@/lib/saved-homes";
+import { safePropertyId } from "@/lib/account-navigation";
+import { saveHome, SAVED } from "@/lib/saved-homes";
+import { useSignIn } from "@/components/account/SignIn";
 
 type Property = string | { id: string } | { mlsNumber: string };
 
 export function useFavorites() {
-  const router = useRouter();
+  const { ask } = useSignIn();
   const [client] = useState(createClient);
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [savedDates, setSavedDates] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"load" | "save" | null>(null);
   const owner = useRef<string | null | undefined>(undefined);
   const writes = useRef(new Set<string>());
 
@@ -51,11 +51,11 @@ export function useFavorites() {
           .select("mls_number,created_at").eq("user_id", userId);
         if (loadError) throw loadError;
         if (active && owner.current === userId) {
-          setFavorites(new Set(data.map(row => String(row.mls_number))));
-          setSavedDates(Object.fromEntries(data.map(row => [row.mls_number, row.created_at])));
+          setFavorites(all => new Set([...all, ...data.map(row => String(row.mls_number))]));
+          setSavedDates(all => ({ ...all, ...Object.fromEntries(data.map(row => [row.mls_number, row.created_at])) }));
         }
       } catch {
-        if (active && owner.current === userId) setError("Your saved homes could not be loaded. Refresh to try again.");
+        if (active && owner.current === userId) setError("load");
       } finally {
         if (active && owner.current === userId) setReady(true);
       }
@@ -64,11 +64,18 @@ export function useFavorites() {
     return () => { active = false; };
   }, [client, userId]);
 
+  // A home that was saved by signing in for it. The list may have been read just before it was written.
+  useEffect(() => {
+    const added = (event: Event) => { const id = (event as CustomEvent<string>).detail; setFavorites(all => new Set(all).add(id)); setSavedDates(all => ({ ...all, [id]: new Date().toISOString() })); };
+    addEventListener(SAVED, added);
+    return () => removeEventListener(SAVED, added);
+  }, []);
+
   const toggle = useCallback(async (property: Property) => {
     const id = typeof property === "string" ? property : "id" in property ? property.id : property.mlsNumber;
     if (!ready || !safePropertyId(id) || writes.current.has(id)) return false;
     if (!client || !userId) {
-      router.push(loginUrl(location.pathname + location.search + location.hash, id));
+      ask({ save: id });
       return false;
     }
     writes.current.add(id);
@@ -89,12 +96,12 @@ export function useFavorites() {
       });
       return true;
     } catch {
-      if (owner.current === userId) setError("This change could not be saved. Please try again.");
+      if (owner.current === userId) setError("save");
       return false;
     } finally {
       if (owner.current === userId) writes.current.delete(id);
     }
-  }, [client, favorites, ready, router, userId]);
+  }, [ask, client, favorites, ready, userId]);
 
   return { favorites, savedDates, toggle, signedIn: Boolean(userId), ready, error };
 }

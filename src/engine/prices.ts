@@ -1,6 +1,8 @@
 /** What things cost in one market today: a small linear fit on the ordinary rents, quiet when it is not sure. */
-import { meanSun, minutesTo, sizeLabel } from "./knowledge";
-import type { Home, Market, PriceOf } from "./types";
+import type { Lang, Say } from "../i18n";
+import { meanSun, minutesTo } from "./knowledge";
+import { sizeLabel } from "./words";
+import type { Home, Market, PriceId, PriceOf } from "./types";
 
 const median = (values: number[]) => { const v = [...values].sort((a, b) => a - b), n = v.length; return n ? n % 2 ? v[n >> 1] : (v[n / 2 - 1] + v[n / 2]) / 2 : 0; };
 function invert(matrix: number[][]) {
@@ -15,24 +17,40 @@ function invert(matrix: number[][]) {
   return m.map(row => row.slice(n));
 }
 
-interface Term { what: string; per: number; of(home: Home): number | undefined; yesNo?: boolean; quiet?: boolean; flip?: boolean }
-export interface Prices { prices: PriceOf[]; against(home: Home): number | undefined; fit?: { homes: number; buildings: number; explained: number } }
+interface Term { id?: PriceId; per: number; of(home: Home): number | undefined; yesNo?: boolean; quiet?: boolean; flip?: boolean }
+/** Numbers only. The words are added for one reader at a time, so one fit serves every language. */
+export interface Prices { prices: Omit<PriceOf, "what">[]; against(home: Home): number | undefined; fit?: { homes: number; buildings: number; explained: number } }
 const LEAST = 40, GROUPS = 8, Z = 1.75; // homes, buildings on each side, and about nine in ten sure
 
+const sqftPer = 9.2903; // a hundred square feet, the step people there think in
 const terms = (market: Market, dated: boolean): Term[] => [
-  { what: `${sizeLabel(market.sizeUnit === "sqft" ? 9.2903 : 10, market)} more`, per: market.sizeUnit === "sqft" ? 9.2903 : 10, of: h => h.size ?? undefined },
+  { id: "size", per: market.sizeUnit === "sqft" ? sqftPer : 10, of: h => h.size ?? undefined },
   // Every extra square metre costs less than the one before it.
-  { what: "", per: 1, quiet: true, of: h => h.size == null ? undefined : Math.max(0, h.size - 45) },
-  { what: `10 minutes closer to ${market.centre.name}`, per: 10, flip: true, of: h => minutesTo(h, undefined, market) },
-  { what: "A balcony", per: 1, yesNo: true, of: h => h.features.balcony ? 1 : 0 },
-  { what: "A new building", per: 1, yesNo: true, of: h => h.features.newBuild ? 1 : 0 },
+  { per: 1, quiet: true, of: h => h.size == null ? undefined : Math.max(0, h.size - 45) },
+  { id: "closer", per: 10, flip: true, of: h => minutesTo(h, undefined, market) },
+  { id: "balcony", per: 1, yesNo: true, of: h => h.features.balcony ? 1 : 0 },
+  { id: "newBuild", per: 1, yesNo: true, of: h => h.features.newBuild ? 1 : 0 },
   // Lifts come with younger buildings. Without the year the fit would charge the lift for the building's age.
-  { what: "A lift", per: 1, yesNo: true, quiet: !dated, of: h => h.features.lift ? 1 : 0 },
-  { what: "", per: 1, quiet: true, of: h => h.year == null ? undefined : Math.max(1900, h.year) / 10 },
-  { what: "One floor higher", per: 1, of: h => h.floor == null ? undefined : Math.min(10, Math.max(0, h.floor)) },
-  { what: "One more hour of sun in March", per: 1, of: h => meanSun(h) },
-  { what: "A calm street instead of a loud one", per: .5, flip: true, of: h => h.place.noise?.level },
+  { id: "lift", per: 1, yesNo: true, quiet: !dated, of: h => h.features.lift ? 1 : 0 },
+  { per: 1, quiet: true, of: h => h.year == null ? undefined : Math.max(1900, h.year) / 10 },
+  { id: "floor", per: 1, of: h => h.floor == null ? undefined : Math.min(10, Math.max(0, h.floor)) },
+  { id: "sun", per: 1, of: h => meanSun(h) },
+  { id: "calm", per: .5, flip: true, of: h => h.place.noise?.level },
 ];
+const names: Record<Exclude<PriceId, "size" | "closer">, Say> = {
+  balcony: { en: "A balcony", "zh-Hans": "有阳台", "zh-Hant": "有陽台", fr: "Un balcon", es: "Un balcón" },
+  newBuild: { en: "A new building", "zh-Hans": "新建的楼", "zh-Hant": "新大樓", fr: "Un immeuble neuf", es: "Un edificio nuevo" },
+  lift: { en: "A lift", "zh-Hans": "有电梯", "zh-Hant": "有電梯", fr: "Un ascenseur", es: "Un ascensor" },
+  floor: { en: "One floor higher", "zh-Hans": "高一层", "zh-Hant": "高一層樓", fr: "Un étage plus haut", es: "Una planta más arriba" },
+  sun: { en: "One more hour of sun in March", "zh-Hans": "三月每天多晒一小时太阳", "zh-Hant": "三月每天多曬一小時太陽", fr: "Une heure de soleil de plus en mars", es: "Una hora más de sol en marzo" },
+  calm: { en: "A calm street instead of a loud one", "zh-Hans": "安静的街道，而不是吵的", "zh-Hant": "安靜的街道，而不是吵的", fr: "Une rue calme plutôt que bruyante", es: "Una calle tranquila en vez de una ruidosa" },
+};
+/** What a price is for: "A balcony", "10 m² more", "10 minutes closer to T-Centralen". */
+export function priceName(id: PriceId, market: Market, lang: Lang): string {
+  if (id === "closer") { const to = market.centre.name; return { en: `10 minutes closer to ${to}`, "zh-Hans": `离 ${to} 近 10\u00a0分钟`, "zh-Hant": `離 ${to} 近 10\u00a0分鐘`, fr: `10 minutes de moins jusqu’à ${to}`, es: `10 minutos más cerca de ${to}` }[lang]; }
+  if (id === "size") { const step = sizeLabel(market.sizeUnit === "sqft" ? sqftPer : 10, market, lang); return { en: `${step} more`, "zh-Hans": `多 ${step}`, "zh-Hant": `多 ${step}`, fr: `${step} de plus`, es: `${step} más` }[lang]; }
+  return names[id][lang];
+}
 
 export function pricesOf(homes: Home[], market: Market): Prices {
   const ordinary = homes.filter(h => h.tenure === "rent" && h.price && h.size && h.access.only.length === 0), none: Prices = { prices: [], against: () => undefined };
@@ -68,11 +86,11 @@ export function pricesOf(homes: Home[], market: Market): Prices {
   const correction = buildings.size / Math.max(1, buildings.size - k);
   const error = inverse!.map(row => { let sum = 0; for (let g = 0; g < buildings.size; g++) { let v = 0; for (let a = 0; a < k; a++) v += row[a] * scores[g * k + a]; sum += v * v; } return Math.sqrt(correction * sum); });
   const round = (v: number) => { const step = middleRent > 5000 ? 10 : 5; return Math.round(v / step) * step; };
-  const prices = used.flatMap(({ term, column }, i): PriceOf[] => {
+  const prices = used.flatMap(({ term, column }, i): Prices["prices"] => {
     const sign = term.flip ? -1 : 1, perMonth = beta[i + 1] * sign, [low, high] = [perMonth - Z * error[i + 1], perMonth + Z * error[i + 1]];
     // A wish that seems to make homes cheaper is standing in for something we cannot see, so it is not a price.
-    if (term.quiet || low <= 0 || buildings.size - k < GROUPS) return [];
-    return [{ what: term.what, perMonth: round(perMonth), low: round(low), high: round(high), homes: term.yesNo ? column.filter(v => v > 0).length : ordinary.length }];
+    if (term.quiet || !term.id || low <= 0 || buildings.size - k < GROUPS) return [];
+    return [{ id: term.id, perMonth: round(perMonth), low: round(low), high: round(high), homes: term.yesNo ? column.filter(v => v > 0).length : ordinary.length }];
   }).sort((a, b) => b.perMonth - a.perMonth);
   const against = (home: Home) => {
     if (home.tenure !== "rent" || !home.price || !home.size || explained < .3) return undefined;

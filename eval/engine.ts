@@ -6,15 +6,18 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { apply, decide, read, startBrief, type Brief, type Change, type Home, type Market } from "../src/engine";
 import { meanSun } from "../src/engine/knowledge";
+import type { Lang } from "../src/i18n";
+import { french, freshFrench, freshSimplified, freshSpanish, freshTraditional, simplified, spanish, traditional, type Sentence } from "./sentences";
 
 const folder = path.join(__dirname, "..", "public", "markets"), json = (name: string) => JSON.parse(readFileSync(path.join(folder, name), "utf8"));
 const { market, homes } = json("stockholm.json") as { market: Market; homes: Home[] };
 if (existsSync(path.join(folder, "stockholm-addresses.json"))) { const travel = json("stockholm-addresses.json"); for (const home of homes) if (home.at) home.travel = travel.at[home.at.map(n => n.toFixed(5)).join()]?.minutes; }
 const other = (id: string, name: string, country: string, currency: string, locale: string, at: [number, number], places: Market["places"] = []): Market => ({ ...market, id, name, region: name, country, currency, locale, sizeUnit: "sqft", counts: "bedrooms", centre: { name: "Centre", at }, places, homes: 0, measures: [] });
-const newYork = other("newyork", "New York", "US", "USD", "en-US", [40.75, -73.98], [{ name: "Brooklyn", at: [40.68, -73.95], kind: "area" }, { name: "Columbia University", also: ["Columbia"], at: [40.8, -73.96], kind: "campus" }]);
+const newYork = other("newyork", "New York", "US", "USD", "en-US", [40.75, -73.98], [{ name: "Brooklyn", also: ["布鲁克林"], at: [40.68, -73.95], kind: "area" }, { name: "Columbia University", also: ["Columbia"], at: [40.8, -73.96], kind: "campus" }]);
 const edmonton = other("edmonton", "Edmonton", "CA", "CAD", "en-CA", [53.54, -113.49]);
 const helsinki: Market = { ...other("helsinki", "Helsinki", "FI", "EUR", "fi-FI", [60.17, 24.94], [{ name: "Kallio", at: [60.184, 24.95], kind: "area" }]), sizeUnit: "m2", counts: "rooms" };
-const markets = [market, newYork, edmonton, helsinki];
+const gothenburg: Market = { ...market, id: "gothenburg", name: "Gothenburg", region: "Gothenburg region", places: [], homes: 0 };
+const markets = [market, newYork, edmonton, helsinki, gothenburg];
 
 /** Changes as short words: "budget=12000", "rooms>=2", "light:morning", "balcony", "no newBuild", "drop balcony". */
 export function short(changes: Change[]): string[] {
@@ -28,6 +31,7 @@ export function short(changes: Change[]): string[] {
       case "dropAim": return "drop " + c.id;
       case "goTo": return "goTo=" + (c.place?.name ?? "none");
       case "people": return "people=" + c.count;
+      case "income": return "income=" + c.year;
       case "belongsTo": return "for=" + c.groups.join("+");
       case "must": {
         const m = c.must;
@@ -40,7 +44,8 @@ export function short(changes: Change[]): string[] {
   }).sort();
 }
 
-interface Case { say: string; want: string; after?: string; in?: Market; about?: Partial<Home>; lost?: string }
+interface Case { say: string; want: string; after?: string; in?: Market; about?: Partial<Home>; lost?: string; page?: Lang }
+const there = { newYork, edmonton, helsinki }, from = (list: Sentence[]): Case[] => list.map(c => ({ ...c, in: c.in && there[c.in] }));
 const cases: Case[] = [
   // English
   { say: "big windows, under 12 000 kr", want: "light, budget=12000" },
@@ -169,17 +174,27 @@ const fresh: Case[] = [
 const clean = (list: string[]) => list.map(x => x.trim()).filter(Boolean).sort();
 /** The sentence that came before, as the brief it left behind. */
 const briefAfter = (words: string | undefined, m: Market): Brief => { const brief = startBrief(m); return words ? apply(brief, read(words, { brief, market: m, markets, homes: m === market ? homes : [] }).changes) : brief; };
-const tallies = { fresh: [0, 0], all: [0, 0], en: [0, 0], zh: [0, 0], rest: [0, 0] }; let right = 0, wanted = 0, given = 0; const misses: string[] = [];
+/** Each table with the language its sentences have to be answered in. The rest are read and answered in the language of the page. */
+const split = [cases.findIndex(x => x.say.startsWith("大窗户")), cases.findIndex(x => x.say.startsWith("ljus")), cases.findIndex(x => x.say.startsWith("appartement"))];
+const tables: [name: string, list: Case[], answer?: Lang][] = [
+  ["English", cases.slice(0, split[0]), "en"], ["Simplified", [...cases.slice(split[0], split[1]), ...from(simplified)], "zh-Hans"], ["Traditional", from(traditional), "zh-Hant"], ["French", from(french), "fr"], ["Spanish", from(spanish), "es"],
+  ["Swedish, Finnish, mixed", cases.slice(split[1])], ["second set", fresh], ["second set, French", from(freshFrench), "fr"], ["second set, Spanish", from(freshSpanish), "es"], ["second set, Traditional", from(freshTraditional), "zh-Hant"], ["second set, Simplified", from(freshSimplified), "zh-Hans"],
+];
+let right = 0, wanted = 0, given = 0, all = 0, ok = 0; const misses: string[] = [], scores: string[] = [];
 const base = homes.find(h => h.price && h.size)!;
-[...cases, ...fresh].forEach((c, i) => {
-  const m = c.in ?? market, about = c.about && { ...base, fees: undefined, ...c.about } as Home, group = i >= cases.length ? "fresh" : i < cases.findIndex(x => x.say.startsWith("大窗户")) ? "en" : i < cases.findIndex(x => x.say.startsWith("ljus")) ? "zh" : "rest";
-  const result = read(c.say, { brief: briefAfter(c.after, m), market: m, markets, homes: m === market ? homes : [], about }), got = clean(short(result.changes)), want = clean(c.want.split(","));
-  const pool = [...got]; for (const w of want) { const k = pool.indexOf(w); if (k >= 0) { pool.splice(k, 1); right++; } } wanted += want.length; given += got.length;
-  const ok = got.join() === want.join() && (!c.lost || result.leftover.some(l => l.includes(c.lost!)));
-  tallies[group][1]++; if (group !== "fresh") tallies.all[1]++; if (ok) { tallies[group][0]++; if (group !== "fresh") tallies.all[0]++; } else misses.push(`  ${group === "fresh" ? "(second set) " : ""}${c.say}\n    wanted ${want.join(", ") || "nothing"}${c.lost ? ` and "${c.lost}" left over` : ""}\n    got    ${got.join(", ") || "nothing"}${result.leftover.length ? `, left over: ${result.leftover.join(" | ")}` : ""}`);
-});
-const share = ([a, b]: number[]) => `${a} of ${b} (${Math.round(100 * a / b)}%)`;
-console.log(`READING\nsentences read exactly: ${share(tallies.all)}   English ${share(tallies.en)}   Chinese ${share(tallies.zh)}   other ${share(tallies.rest)}   second set ${share(tallies.fresh)}`);
+for (const [name, list, answer] of tables) {
+  let good = 0, answered = 0;
+  for (const c of list) {
+    const m = c.in ?? market, about = c.about && { ...base, fees: undefined, ...c.about } as Home;
+    const result = read(c.say, { brief: briefAfter(c.after, m), market: m, markets, homes: m === market ? homes : [], about, lang: c.page }), got = clean(short(result.changes)), want = clean(c.want.split(","));
+    const pool = [...got]; for (const w of want) { const k = pool.indexOf(w); if (k >= 0) { pool.splice(k, 1); right++; } } wanted += want.length; given += got.length;
+    const fine = got.join() === want.join() && (!c.lost || result.leftover.some(l => l.includes(c.lost!))), told = !answer || result.lang === answer;
+    if (fine) good++; if (told) answered++;
+    if (!fine || !told) misses.push(`  ${name}: ${c.say}\n    wanted ${want.join(", ") || "nothing"}${c.lost ? ` and "${c.lost}" left over` : ""}\n    got    ${got.join(", ") || "nothing"}${result.leftover.length ? `, left over: ${result.leftover.join(" | ")}` : ""}${told ? "" : `, answered in ${result.lang}`}`);
+  }
+  all += list.length; ok += good; scores.push(`  ${name.padEnd(26)}${good} of ${list.length}${answer ? `   answered in it: ${answered}` : ""}`);
+}
+console.log(`READING\nsentences read exactly: ${ok} of ${all} (${Math.round(100 * ok / all)}%)\n${scores.join("\n")}`);
 console.log(`changes: ${right} of ${wanted} expected ones found, ${given - right} of ${given} given ones wrong`);
 console.log(misses.length ? "misses:\n" + misses.join("\n") : "no misses");
 

@@ -12,6 +12,8 @@
   --color-accent-800: #0a0a0a;
   --color-accent-900: #050505;
   --color-accent-950: #000000;
+  /* What stands on a filled button: white on black, and black on white in the dark. */
+  --color-on-accent: #ffffff;
   /* Mint means "yours", and nothing else. */
   --color-mint: #9deacb;
   --color-mint-soft: #dcf7ec;
@@ -22,6 +24,7 @@
 :root {
   --color-text-secondary: #595959;
   --color-text-tertiary: #707070;
+  --slider-track: var(--color-background-tertiary-default);
   /* The drawing of a home's surroundings. */
   --plan-ground: var(--color-background-primary-default);
   --plan-building: #1b1b1b;
@@ -39,17 +42,19 @@
   --color-accent-100: #262626;
   --color-accent-200: #323232;
   --color-accent-300: #454545;
-  --color-accent-400: #9a9a9a;
-  --color-accent-500: #5a5a5a;
-  --color-accent-600: #454545;
-  --color-accent-700: #d4d4d4;
+  --color-accent-400: #ffffff;
+  --color-accent-500: #fafafa;
+  --color-accent-600: #e4e4e4;
+  --color-accent-700: #cfcfcf;
   --color-accent-800: #e5e5e5;
+  --color-on-accent: #111111;
   /* BoardUI takes these from a coloured ramp that gets darker. Ours is grey, so they are named here. */
   --color-button-ghost-background: #262626;
   --color-button-ghost-hover: #323232;
   --color-button-ghost-active: #3f3f3f;
   --color-button-ghost-foreground: #ededed;
   --color-date-range-background: #262626;
+  --slider-track: #4a4a4a;
   --color-mint-soft: #17362b;
   --plan-building: #e9e9e9;
   --plan-shadow: #000000;
@@ -58,6 +63,16 @@
   --plan-line: #2c2c2c;
   --plan-edge: #0e4b38;
 }
+/* Chinese: the system's own faces, no tightened letters, more air between lines, and no line that ends in half a word. */
+:lang(zh-Hans) { --font-sans: var(--font-inter), "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif; }
+:lang(zh-Hant) { --font-sans: var(--font-inter), "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", system-ui, sans-serif; }
+:is(html:lang(zh-Hans), html:lang(zh-Hant)) body { font-family: var(--font-sans); }
+:is(html:lang(zh-Hans), html:lang(zh-Hant)) :is(h1, h2, h3, p, button, a, dt, dd, li, summary, figcaption) { letter-spacing: 0; word-break: auto-phrase; }
+/* Headlines need a middle weight beside Inter's. YaHei and JhengHei only have thin and bold, so a face that has one goes first. */
+html:lang(zh-Hans) :is(h1, h2) { font-family: var(--font-inter), "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+html:lang(zh-Hant) :is(h1, h2) { font-family: var(--font-inter), "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; font-weight: 600; }
+:is(html:lang(zh-Hans), html:lang(zh-Hant)) h1 { line-height: 1.24; }
+:is(html:lang(zh-Hans), html:lang(zh-Hant)) p { line-height: 1.7; }
 html { scroll-padding: 96px 0 160px; }
 body { font-optical-sizing: auto; -webkit-text-size-adjust: 100%; }
 ::selection { background: var(--color-mint); color: var(--color-mint-ink); }

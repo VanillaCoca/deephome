@@ -16,12 +16,12 @@ const home = (more: Partial<Home> = {}): Home => ({
 const brief = (text = "", m = market): Brief => { const b = startBrief(m); return text ? apply(b, read(text, { brief: b, market: m, markets: [m] }).changes) : b; };
 const talk = (text: string, homes: Home[], before?: Brief, m = market) => {
   const start = before ?? startBrief(m), r = read(text, { brief: start, market: m, markets: [m], homes }), after = decide(apply(start, r.changes), homes, m, now);
-  return { ...speak({ said: text, language: r.language, changes: r.changes, before: before && decide(before, homes, m, now), after, market: m, homes, leftover: r.leftover }), after };
+  return { ...speak({ said: text, lang: r.lang, changes: r.changes, before: before && decide(before, homes, m, now), after, market: m, homes, leftover: r.leftover }), after };
 };
 
 test("sun at the window beats a high floor that faces a wall", () => {
   const dark = home({ floor: 9, place: { sun: sun(.2, 0) } }), bright = home({ floor: 1, place: { sun: sun(6, 4) } }), d = decide(brief("big windows"), [dark, bright], market, now);
-  assert.equal(d.ranked[0].id, bright.id); assert.match(d.ranked[0].reasons[0].fact, /5 h of sun in March on average, 6 h on the north side/); assert.match(d.ranked[0].reasons[0].ask!, /Which way/);
+  assert.equal(d.ranked[0].id, bright.id); assert.match(d.ranked[0].reasons[0].fact, /5\u00a0h of sun in March on average, 6\u00a0h on the north side/); assert.match(d.ranked[0].reasons[0].ask!, /Which way/);
 });
 test("an unknown measure is neutral and says so", () => {
   const unknown = home(), good = home({ place: { noise: { level: .1 } } }), bad = home({ place: { noise: { level: .9 } } }), d = decide(brief("quiet"), [bad, unknown, good], market, now);
@@ -52,11 +52,11 @@ test("best, value and stretch are honest", () => {
 });
 test("a home that misses by a little and would win is named", () => {
   const winner = home({ size: 48, place: { noise: { level: 0 } } }), d = decide(brief("quiet, at least 50 m2, under 12 000 kr"), [home({ size: 55, place: { noise: { level: .8 } } }), winner], market, now);
-  assert.equal(d.nearly[0].id, winner.id); assert.match(d.nearly[0].misses, /2 m² smaller/);
+  assert.equal(d.nearly[0].id, winner.id); assert.match(d.nearly[0].misses, /2\u00a0m² smaller/);
 });
 test("travel uses the timetable, and an estimate says it is one", () => {
   const timed = home({ travel: [20, 27] }), guessed = home({ travel: undefined }), d = decide(brief("near KTH"), [timed, guessed], market, now), fact = (h: Home) => d.ranked.find(r => r.id === h.id)!.reasons.find(r => r.aim === "commute")!.fact;
-  assert.equal(fact(timed), "27 min to KTH on a weekday morning"); assert.match(fact(guessed), /estimated from distance/);
+  assert.equal(fact(timed), "27\u00a0min to KTH on a weekday morning"); assert.match(fact(guessed), /estimated from distance/);
 });
 
 /* prices */
@@ -106,11 +106,11 @@ test("a market where every home has an income limit still shows its homes", () =
 });
 test("nothing fits: the nearest number that would work is offered", () => {
   const far = [home({ travel: [20, 41], price: 9000 }), home({ travel: [20, 58], price: 8000 })], told = talk("30 min to KTH", far);
-  assert.match(told.text, /The closest is 41 min from KTH/); assert.equal(told.offers[0].label, "45 min to KTH"); assert.equal(decide(apply(told.after.brief, told.offers[0].changes), far, market, now).ranked.length, 1);
+  assert.match(told.text, /The closest is 41\u00a0min from KTH/); assert.equal(told.offers[0].label, "45\u00a0min to KTH"); assert.equal(decide(apply(told.after.brief, told.offers[0].changes), far, market, now).ranked.length, 1);
   const dear = talk("under 7000 kr", far); assert.match(dear.text, /The cheapest costs 8\s000\skr a month/); assert.equal(decide(apply(dear.after.brief, dear.offers[0].changes), far, market, now).ranked.length, 1);
 });
 test("nothing fits: the condition that hides most is named and can go", () => {
-  const { text, offers } = talk("at least 200 m2", town()); assert.match(text, /No home meets all of that today/); assert.match(offers[0].label, /^\d+ m² or more$/); assert.equal(offers[1].label, 'Drop "200 m² or more"');
+  const { text, offers } = talk("at least 200 m2", town()); assert.match(text, /No home meets all of that today/); assert.match(offers[0].label, /^\d+\u00a0m² or more$/); assert.equal(offers[1].label, "Drop “200\u00a0m² or more”");
 });
 test("compare says what came, what went and why the best changed", () => {
   const homes = town(), a = decide(brief("under 12 000 kr"), homes, market, now), b = decide(brief("quiet, under 12 000 kr"), homes, market, now), c = compare(a, b);

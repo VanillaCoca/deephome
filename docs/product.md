@@ -124,37 +124,63 @@ it in black on white, its own building marked, sun and shadow drawn from the rea
 
 ### The capsule
 
-It floats at the bottom centre, always there, always short.
+It floats at the bottom centre, always there, always short. Capsule and panel are one surface that grows and shrinks on a
+spring. What they hold lies on top at its final size and only fades, so opening never lays anything out twice. The homes
+behind do not draw again when it opens, because their state is kept apart from the conversation's (`store.tsx`).
 
 - **Resting**: the few conditions that matter most, budget first, and the number of homes. "12 000 kr · Morning sun ·
   2 rooms · 35 min to KTH · 41 homes".
-- **Thinking**: what the engine is doing right now, with the shimmer. Real steps only.
-- **Answer**: the reply rises from the capsule with its offers and leaves when the person goes on.
-- **Open**: click, or just start typing, and it grows into a panel. Top: every condition in force, grouped into budget,
-  must have and matters, each with what it rules out and costs, each can be changed or removed. Below: the conversation.
-  Bottom: the field.
+- **Working**: what the engine is doing right now, with the shimmer. Real steps only.
+- **Answer**: the reply to the first sentence rises from the capsule with its offers and leaves when the person goes on.
+- **Waiting**: a result that nobody has looked at yet stands in it as a button, "Show 8 homes".
+- **Open**: click, or just start typing. The conversation on one side, every condition in force on the other, grouped into
+  budget, must have and matters, each with what it rules out and costs, each can be changed or removed. The field below.
+  On a phone the two sides are tabs.
 
-On a phone the same thing is a sheet from the bottom edge.
+### Talk first, then look
 
-### What happens to the list
+People do not know what they want until they have said it a few times. So the conversation shapes a **draft**, and the homes
+behind it stay as they are.
+
+1. The first sentence has nothing behind it to protect. Its homes appear at once.
+2. After that, every sentence, every offer taken from a reply and every control in the panel moves the draft.
+3. When the draft leads to other homes, or to another order among the first twelve, it becomes a **result**: a card in the
+   conversation with the number of homes, the one that leads, its drawing and a button. A change that keeps the list says so
+   and asks for nothing. A draft without any home offers the smallest step that brings some back.
+4. Only pressing the button changes the stage. The panel folds into the capsule and the page starts at the top.
+
+Controls on the stage itself (the budget line in the chart, a better lever, the place in the header) answer where they stand.
 
 The list is changed in place, never appended. Homes that stay glide to their new position, homes that leave fade, new ones
-are marked new until the next change. One line above says what changed and why: "3 new, 8 gone. The best one changed
-because it gets evening sun." The page keeps its place unless the person sent a new sentence.
+are marked new. One line above says what changed and why: "3 new, 8 gone. The best one changed because it gets evening sun."
 
 ### Going back
 
-Every change to the brief is a **version**, whether it came from words or from a control. The conversation keeps a
-**receipt** for each: what changed, how many homes, from which price. A receipt is a pointer, not a copy. Clicking it puts
-that version back on the stage and the capsule says "Viewing an earlier search", with "Return to latest". Writing from there
-continues from that version, and nothing is lost. The browser's back button does the same, because each version has its own
-address. Small moves of one control in a row become one version.
+Every result stays in the conversation as a small button: what was asked, how many homes, from which price. Pressing it puts
+that search back on the stage, and the next sentence continues from there. A mark in the capsule leads back to the latest
+one. The browser's back button does the same, because each shown result has its own address. Several moves of the controls in
+a row are one result, and moving them back again removes it.
 
 ### A home
 
 Opens over the stage with its own address. The plan is large and alive: drag the hour, choose the season, see the shadows
 move. Then the monthly cost taken apart, how it serves each aim with its evidence, how it compares with the best one, what
 to ask at the viewing, how it is given out and the link to the publisher. The capsule stays, and "this one" means this home.
+
+### Signing in
+
+A dialog over whatever page somebody is on, never a page of its own, so nothing they were doing is lost. Saving a home opens
+it, and the home is saved once they are in. `?signin=in|up|key|newKey|password|failed` opens it from an e-mail or an old link
+(`lib/account-navigation.ts`), and `/login` only sends people on.
+
+### Languages and themes
+
+English, Simplified and Traditional Chinese, French and Spanish, in the interface (`src/messages`), in what the engine says and
+in what it understands (`src/engine`, `src/i18n`). The first visit follows the browser, a choice is kept in the `lang` cookie,
+and a sentence is answered in the language it was written in. Money, sizes and names follow the place, so they match the
+listing. A missing text is a type error, and `tests/messages.test.ts` calls every one of them. Terms are in `glossary.md`.
+
+Light or dark follows the system until somebody picks. Picking what the system has goes back to following it.
 
 ## Look
 

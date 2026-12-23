@@ -1,7 +1,10 @@
 /** The brief: how it starts, how a change is made to it and what the capsule shows of it. */
-import { aimLabel, money } from "./knowledge";
-import { dropAim, dropBudget, dropMust, groupNames, mustId, mustLabel } from "./decide";
+import type { Lang, Say } from "../i18n";
+import { and } from "../i18n/say";
+import { aimLabel } from "./knowledge";
+import { dropAim, dropBudget, dropMust, mustId, mustLabel } from "./decide";
 import type { Brief, Change, FilterCost, Market } from "./types";
+import { groupName, money } from "./words";
 
 /** Nobody wants a cupboard two hours away. These two count a little from the start, can be seen and can be removed. */
 export const startBrief = (market: Market): Brief => ({
@@ -37,16 +40,18 @@ export function apply(brief: Brief, changes: Change[]): Brief {
   return b;
 }
 
+const alsoFor = (who: string, lang: Lang) => ({ en: `Also for ${who}`, "zh-Hans": `也包括只给${who}的`, "zh-Hant": `也包括只給${who}的`, fr: `Aussi pour ${who}`, es: `También para ${who}` })[lang];
+const toBuy: Say = { en: "To buy", "zh-Hans": "买房", "zh-Hant": "買房", fr: "À acheter", es: "Para comprar" };
 /** Budget first, then what matters most. A must counts like a strong wish. */
-export function chips(brief: Brief, market: Market): { id: string; label: string; kind: FilterCost["kind"]; drop: Change[] }[] {
+export function chips(brief: Brief, market: Market, lang: Lang = "en"): { id: string; label: string; kind: FilterCost["kind"]; drop: Change[] }[] {
   const wishes = [
-    ...brief.musts.map((must, i) => ({ rank: .85 - i / 1000, chip: { id: mustId(must), label: mustLabel(must, market), kind: "must" as const, drop: dropMust(must) } })),
-    ...brief.aims.filter(aim => aim.weight > 0 && !(aim.id === "pets" && brief.musts.some(m => m.key === "feature" && m.feature === "pets"))).map((aim, i) => ({ rank: aim.weight - i / 1000, chip: { id: "aim:" + aim.id, label: aimLabel(aim, brief.goTo), kind: "aim" as const, drop: dropAim(aim, brief) } })),
+    ...brief.musts.map((must, i) => ({ rank: .85 - i / 1000, chip: { id: mustId(must), label: mustLabel(must, market, lang), kind: "must" as const, drop: dropMust(must) } })),
+    ...brief.aims.filter(aim => aim.weight > 0 && !(aim.id === "pets" && brief.musts.some(m => m.key === "feature" && m.feature === "pets"))).map((aim, i) => ({ rank: aim.weight - i / 1000, chip: { id: "aim:" + aim.id, label: aimLabel(aim, brief.goTo, lang), kind: "aim" as const, drop: dropAim(aim, brief) } })),
   ].sort((a, b) => b.rank - a.rank).map(x => x.chip);
   return [
     ...(brief.budget ? [{ id: "budget", label: money(brief.budget.amount, market), kind: "budget" as const, drop: dropBudget }] : []),
     ...wishes,
-    ...(brief.belongsTo.length ? [{ id: "scope:access", label: "Also for " + brief.belongsTo.map(g => groupNames[g][0]).join(", "), kind: "scope" as const, drop: [{ do: "belongsTo" as const, groups: [] }] }] : []),
-    ...(brief.tenure === "buy" ? [{ id: "scope:tenure", label: "To buy", kind: "scope" as const, drop: [{ do: "tenure" as const, tenure: "rent" as const }] }] : []),
+    ...(brief.belongsTo.length ? [{ id: "scope:access", label: alsoFor(and(brief.belongsTo.map(g => groupName(g, lang)), lang), lang), kind: "scope" as const, drop: [{ do: "belongsTo" as const, groups: [] }] }] : []),
+    ...(brief.tenure === "buy" ? [{ id: "scope:tenure", label: toBuy[lang], kind: "scope" as const, drop: [{ do: "tenure" as const, tenure: "rent" as const }] }] : []),
   ];
 }

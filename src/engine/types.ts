@@ -172,6 +172,7 @@ export type Change =
 
 /* ------------------------------------------------------------------ what the engine decides */
 
+/** Every text in a decision is in the language it was asked for. What the engine or the page has to recognise again has an id. */
 export interface Decision {
   brief: Brief;
   /** From every home in the market to the ones that work, one line per condition in the order it was applied. */
@@ -194,13 +195,14 @@ export interface Decision {
 export interface Ranked {
   id: string;
   fit: number; // 0 to 100
-  cost: { total: number; parts: { label: string; amount: number; estimate?: boolean }[] }; // per month
+  cost: { total: number; parts: CostPart[] }; // per month
   /** This rent minus what similar homes here ask, per month. Negative is cheaper. */
   against?: number;
   reasons: Reason[]; // strongest first, one per aim
   /** No other home is both cheaper and a better fit. */
   frontier: boolean;
 }
+export interface CostPart { id: "rent" | "interest" | "fees" | "electricity" | "transit"; label: string; amount: number; estimate?: boolean }
 export interface Reason {
   aim: AimId;
   score: number; // 0 to 1
@@ -219,18 +221,19 @@ export interface FilterCost {
   saves?: number;
   drop: Change[]; // what removing it means
 }
-export interface PriceOf { what: string; perMonth: number; low: number; high: number; homes: number }
+export type PriceId = "size" | "closer" | "balcony" | "newBuild" | "lift" | "floor" | "sun" | "calm";
+export interface PriceOf { id: PriceId; what: string; perMonth: number; low: number; high: number; homes: number }
 export interface Swap {
-  id: string;
+  id: "balcony-park" | "new-condition" | "rooms-size" | "floor-view" | "area-minutes";
   from: string; // "Big windows"
   to: string; // "Sun on your side of the building"
   why: string; // one sentence with a number from this market
   effect: { homes: number; perMonth?: number };
   accept: Change[];
 }
-/** `says` continues a sentence, "the closest is 38 min from KTH". */
-export interface Closest { label: string; says: { en: string; zh: string }; homes: number; changes: Change[] }
-export interface Question { ask: string; options: { label: string; changes: Change[] }[] }
+/** `says` continues a sentence, "the closest is 38 min from KTH". `nearest` is the number in it: money, minutes or square metres. */
+export interface Closest { kind: "budget" | "commute" | "size"; nearest: number; label: string; says: string; homes: number; changes: Change[] }
+export interface Question { id: "budget" | "windows" | "floor" | "people" | "goTo"; ask: string; options: { label: string; changes: Change[] }[] }
 
 /* ------------------------------------------------------------------ the conversation */
 

@@ -1,22 +1,36 @@
 "use client";
 import Link from "next/link";
 import { RiHeart3Line, RiUser3Line } from "@remixicon/react";
+import { useSignIn } from "@/components/account/SignIn";
+import { Logo } from "@/components/brand/Logo";
+import { Preferences, useText } from "@/components/preferences/Language";
+import { marketName } from "@/src/engine";
 import { cx } from "@/utils/cx";
 import { useSearch } from "./store";
 import { PlacePicker } from "./PlacePicker";
 
-const quiet = "flex h-9 items-center gap-1.5 rounded-full px-2.5 text-body-medium whitespace-nowrap sm:px-3 text-text-secondary outline-none transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring";
-export const Brand = ({ onClick, short }: { onClick?: () => void; short?: boolean }) => <Link href="/" onClick={event => { if (onClick) { event.preventDefault(); onClick(); } }} aria-label="DeepHome, start again" className="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-4">
-  <img src="/brand/symbol.webp" width={30} height={26} alt=""/><span className={cx("text-title-3-semibold tracking-tight text-text-primary", short && "max-sm:sr-only")}>DeepHome</span>
-</Link>;
+export const quiet = "flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-full text-body-medium whitespace-nowrap text-text-secondary outline-none transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring aria-[current=page]:text-text-primary sm:px-3";
+export function Brand({ onClick, short }: { onClick?: () => void; short?: boolean }) {
+  return <Link href="/" onClick={event => { if (onClick) { event.preventDefault(); onClick(); } }} aria-label={useText().header.restart} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-4"><Logo short={short}/></Link>;
+}
+/** Saved homes, the account, language and theme: the same in every header. `signedIn` is undefined until the browser knows. */
+export function Corner({ signedIn, path }: { signedIn?: boolean; path?: string }) {
+  const t = useText().header, { ask } = useSignIn(), person = <><RiUser3Line aria-hidden className="size-[18px] sm:hidden"/><span className="max-sm:sr-only">{signedIn ? t.account : t.signIn}</span></>;
+  return <nav aria-label={t.nav} className="ms-auto flex items-center sm:gap-0.5">
+    <Link className={quiet} href="/saved" aria-current={path === "/saved" ? "page" : undefined}><RiHeart3Line aria-hidden className="size-[18px] sm:hidden"/><span className="max-sm:sr-only">{t.saved}</span></Link>
+    {signedIn ? <Link className={quiet} href="/account" aria-current={path === "/account" ? "page" : undefined}>{person}</Link> : <button type="button" className={cx(quiet, signedIn == null && "invisible")} onClick={() => ask()}>{person}</button>}
+    <Preferences/>
+  </nav>;
+}
 
-export function Header({ signedIn }: { signedIn: boolean }) {
-  const { version, market, markets, setMarket, change, restart } = useSearch();
-  return <header className={cx("sticky top-0 z-50 transition-colors duration-200", version && "bg-background-full/95 backdrop-blur-xl")}>
+export function Header({ signedIn }: { signedIn?: boolean }) {
+  const { version, market, markets, setMarket, change, restart } = useSearch(), { lang } = useText();
+  // Opaque: under a see-through bar the black drawings turn into grey smudges.
+  return <header className={cx("sticky top-0 z-50", version && "bg-background-full")}>
     <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-2 px-4 sm:px-6">
       <Brand onClick={restart} short={Boolean(version)}/>
-      <div className="min-w-0 sm:ms-2">{version && <PlacePicker quiet market={market} markets={markets} onPick={id => { setMarket(id); if (id !== market.id) change([{ do: "market", market: id }], markets.find(m => m.id === id)!.name); }}/>}</div>
-      <nav aria-label="Account" className="ms-auto flex items-center gap-1"><Link className={quiet} href="/saved"><RiHeart3Line aria-hidden className="size-5 sm:hidden"/><span className="max-sm:sr-only">Saved</span></Link><Link className={quiet} href={signedIn ? "/account" : "/login"}><RiUser3Line aria-hidden className="size-5 sm:hidden"/><span className="max-sm:sr-only">{signedIn ? "Account" : "Sign in"}</span></Link></nav>
+      <div className="min-w-0 sm:ms-2">{version && <PlacePicker quiet market={market} markets={markets} onPick={id => { setMarket(id); if (id !== market.id) void change([{ do: "market", market: id }], marketName(markets.find(m => m.id === id)!, lang)); }}/>}</div>
+      <Corner signedIn={signedIn}/>
     </div>
   </header>;
 }

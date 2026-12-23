@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { ChatEvent, Market } from "@/src/engine/types";
+import { isLang, type Lang, type Say } from "@/src/i18n";
 import { bedrockChat, hasBedrockKey } from "@/src/web/bedrock";
 import { converse, type MarketData } from "@/src/web/engineModel";
 
@@ -32,17 +33,22 @@ async function person() {
   const { data } = await supabase.auth.getUser(); return data.user?.id;
 }
 
+const nothing: Say = { en: "Write what you are looking for.", "zh-Hans": "写下你想找的房子。", "zh-Hant": "寫下你想找的房子。", fr: "Écrivez ce que vous cherchez.", es: "Escribe lo que buscas." };
+const broken: Say = { en: "Something went wrong. Your search is unchanged.", "zh-Hans": "出了点问题，你的搜索没有变。", "zh-Hant": "出了點問題，你的搜尋沒有變。", fr: "Un problème est survenu. Votre recherche n’a pas changé.", es: "Algo ha fallado. Tu búsqueda no ha cambiado." };
+
 /** One sentence in, a line of JSON for each thing that happens. See ChatEvent in src/engine/types.ts. */
 export async function POST(req: Request) {
   const raw = await req.text(); if (raw.length > MOST) return NextResponse.json({ error: "Too long." }, { status: 413 });
   let body; try { body = JSON.parse(raw); } catch { return NextResponse.json({ error: "Invalid JSON." }, { status: 400 }); }
-  if (typeof body?.text !== "string" || !body.text.trim()) return NextResponse.json({ error: "Write what you are looking for." }, { status: 400 });
+  // The language of the page. A sentence that is clearly in another one is answered in its own.
+  const lang: Lang = isLang(body?.lang) ? body.lang : "en";
+  if (typeof body?.text !== "string" || !body.text.trim()) return NextResponse.json({ error: nothing[lang] }, { status: 400 });
   const encoder = new TextEncoder(), line = (event: ChatEvent) => encoder.encode(JSON.stringify(event) + "\n");
-  const events = converse(body, { markets, load, person, chat: hasBedrockKey() ? bedrockChat : undefined });
+  const events = converse({ ...body, lang }, { markets, load, person, chat: hasBedrockKey() ? bedrockChat : undefined });
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try { const { value, done } = await events.next(); if (done) controller.close(); else controller.enqueue(line(value)); }
-      catch (error) { console.error("chat", error); controller.enqueue(line({ type: "error", message: "Something went wrong. Your search is unchanged." })); controller.close(); }
+      catch (error) { console.error("chat", error); controller.enqueue(line({ type: "error", message: broken[lang] })); controller.close(); }
     },
     async cancel() { await events.return(undefined); },
   });

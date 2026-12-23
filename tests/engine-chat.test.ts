@@ -41,3 +41,26 @@ test("numbers are recognised in every script", () => {
   assert.ok(grounded("It costs 12 000 kr.", { a: "12\u00a0000 kr" }, "")); assert.ok(!grounded("It costs 12 500 kr.", { a: "12 000 kr" }, ""));
 });
 test("one person cannot call the model without end", () => { let yes = 0; for (let i = 0; i < 20; i++) if (allowed("busy", 1e12 + i)) yes++; assert.equal(yes, 8); assert.ok(allowed("busy", 1e12 + 70_000)); });
+
+/* the language of the page and of the sentence */
+test("the engine answers in the language of the page, or in the sentence's own", async () => {
+  const said = async (text: string, lang?: string) => (await run(text, deps(), { lang })).text;
+  assert.match(await said("feng shui", "fr"), /^Je n’ai pas compris «\u00a0feng shui\u00a0»/); assert.match(await said("feng shui", "es"), /^No he entendido «feng shui»/); assert.match(await said("feng shui", "zh-Hant"), /^「feng shui」我沒聽懂/);
+  assert.match(await said("calme, moins de 10 000 kr", "en"), /^Le bruit vient du côté rue/); assert.match(await said("quiet, under 10 000 kr", "zh-Hans"), /^Noise comes from the street side/); assert.match(await said("安靜，一萬以內", "zh-Hans"), /^噪音來自臨街/);
+});
+test("the model is asked for the language, with the script, and gets the facts in it", async () => {
+  const calls: any[] = []; await run("feng shui", deps(fake([light], "x", calls)), { lang: "zh-Hant" });
+  assert.match(calls[1].system, /Write in Traditional Chinese \(繁體中文\) and never a Simplified character/); assert.match(calls[1].system, /answered in the script it was written in/); assert.match(calls[1].messages[0].content, /離大馬路和鐵軌有多遠/);
+  for (const [lang, name] of [["en", "English"], ["fr", "French"], ["es", "Spanish"], ["zh-Hans", "Simplified Chinese"]]) { calls.length = 0; await run("feng shui", deps(fake([light], "x", calls)), { lang }); assert.match(calls[1].system, new RegExp(`Write in ${name}`)); }
+});
+test("a reply in the other script is thrown away", async () => {
+  assert.equal((await run("feng shui", deps(fake([light], "我按离大路的远近来排，安静的在前。")), { lang: "zh-Hant" })).by, "engine");
+  assert.equal((await run("feng shui", deps(fake([light], "我按離大馬路的遠近來排，安靜的在前。")), { lang: "zh-Hant" })).by, "model");
+});
+test("an income never reaches the model, in any language", async () => {
+  for (const text of ["feng shui, je gagne 45 000 kr par mois", "feng shui, gano 45.000 coronas al mes", "風水好，月薪 45000", "风水好，我年收入60万", "feng shui, I earn 45 000 a month"]) { const calls: any[] = []; await run(text, deps(fake([], "x", calls))); assert.equal(calls.length, 0, text); }
+});
+test("numbers are recognised as each language writes them", () => {
+  assert.deepEqual(numbersIn("doce mil coronas"), [12000]); assert.deepEqual(numbersIn("deux cent cinquante logements"), [250]); assert.deepEqual(numbersIn("12.000 kr al mes"), [12000]); assert.deepEqual(numbersIn("3,8 h de soleil"), [3.8]); assert.deepEqual(numbersIn("一萬二，三十分鐘"), [12000, 30]);
+  assert.ok(!grounded("Il y a trois cents logements calmes.", { a: 6 }, "")); assert.ok(!grounded("Hay trescientas viviendas.", { a: 6 }, "")); assert.ok(grounded("Con 12.000 kr llegas a dos.", { a: "12\u00a0000 kr", b: 2 }, ""));
+});

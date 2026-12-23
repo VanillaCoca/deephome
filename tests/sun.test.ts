@@ -22,7 +22,7 @@ test("a building has a side for each way its walls face", () => {
   assert.deepEqual(sidesOf(open).map(s => s.azimuth).sort((a, b) => a - b), [0, 90, 180, 270]);
   const reversed = { ...open, buildings: [{ h: 150, p: [-100, 60, 100, 60, 100, -60, -100, -60] }] };
   assert.deepEqual(sidesOf(reversed).map(s => s.azimuth).sort((a, b) => a - b), [0, 90, 180, 270], "whichever way the outline was drawn");
-  assert.deepEqual([0, 44, 135, 180, 250, 350].map(direction), ["north", "north-east", "south-east", "south", "west", "north"]);
+  assert.deepEqual([0, 44, 135, 180, 250, 350].map(a => direction(a)), ["north", "north-east", "south-east", "south", "west", "north"]);
 });
 
 test("a wall shared with the house next door is not a side", () => {

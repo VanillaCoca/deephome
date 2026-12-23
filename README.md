@@ -13,7 +13,7 @@ People search with filters that are guesses. Someone who wants a bright home ask
 - `两个人和一只狗，想要阳台，预算一万五` works the same way.
 - `What does a balcony cost?` is answered from today's rents, or not at all when the data cannot tell.
 
-Every condition shows how many homes it rules out. Every search stays in the conversation, so you can go back to it. Homes come from public housing agencies and city programmes in several countries, with a link to the publisher and the date of the last check. The [sources page](https://app.deephome.ca/sources) explains each source and calculation.
+Talk as long as you like: the homes stay as they are until there is another list, and then a button shows it. Every condition shows how many homes it rules out, and every result stays in the conversation, so you can go back to it. DeepHome speaks and understands English, Simplified and Traditional Chinese, French and Spanish. Homes come from public housing agencies and city programmes in several countries, with a link to the publisher and the date of the last check. The [sources page](https://app.deephome.ca/sources) explains each source and calculation.
 
 ## Development
 
@@ -32,6 +32,7 @@ Run `npm run typecheck`, `npm test` and `npm run build` before publishing. `npx 
 | `docs/product.md` | What the product does and why. Start here |
 | `docs/design-system.md` | How it looks and moves |
 | `src/engine` | Words to a brief, a brief to a decision. `types.ts` is the contract between data, engine and interface |
+| `src/messages`, `src/i18n` | Every word of the interface in five languages. A missing one does not compile |
 | `src/sun` | Where the sun is, what stands in front of it, and the hours each side of a building gets |
 | `scripts/markets` | The daily job that builds one file per region. Its README explains how to add one |
 | `public/markets` | The homes, what was measured around them, travel times, and the drawings of their blocks |
