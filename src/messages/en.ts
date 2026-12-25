@@ -28,11 +28,28 @@ export const en = {
     quiet: (budget?: string) => budget ? `Quiet, under ${budget}` : "Quiet",
     earning: (income: string, per: "month" | "year") => `Two of us, earning ${income} a ${per}`,
     near: (place: string, minutes: number) => `Quiet, and ${minutes} minutes to ${place}`, centre: "Quiet, close to the centre", dog: "Two of us and a dog, with a balcony",
+    /** For places where nobody has measured noise or sun. */
+    rooms: (budget?: string) => budget ? `Two bedrooms, under ${budget}` : "Two bedrooms", parking: "Three bedrooms with a parking space", roomsNear: (place: string, minutes: number) => `One bedroom, ${minutes} minutes to ${place}`,
   },
   place: {
     button: (place: string) => `Place: ${place}. Change`, choose: "Choose a place", find: "Find a place", hint: "Country or city",
     from: (n: number, publisher: string) => `${homes(n)} from ${publisher}`, none: "Not there yet. We add places where homes are published openly.",
   },
+  /** Listings for trying the search, which nobody can rent or buy. */
+  sample: {
+    loading: "Loading the cities with sample data",
+    state: (cities: number, n: number) => `${count("en", cities, "city", "cities")}, ${homes(n)}`, total: (cities: number, n: number) => `${homes(n)} in ${count("en", cities, "city", "cities")}.`,
+    name: (place: string) => `${place} (sample data)`, placeholder: "Two bedrooms with parking, up to…",
+    note: "These are sample listings from Repliers for testing the search. They are not homes you can rent or buy.", one: "This is a sample listing from Repliers for testing the search. It is not a home you can rent or buy.",
+    failed: (place: string) => `The sample listings for ${place} could not be loaded, because Repliers did not answer. Please try again in a few minutes.`,
+    credits: (publisher: string, when: string, rate?: string) => `Listings: <a>${publisher}</a>, loaded ${when}, at most 200 to rent and 200 to buy in each city. Travel times are estimated from the distance.${rate ? ` The monthly cost of a home for sale counts interest on the full price at ${rate}, the average for 30 years that Freddie Mac published on 24 December 2026.` : ""}`,
+    /** Only a part of a large city is loaded. */
+    /** The same with how many of them fit. */
+    count: (tenure: "rent" | "buy", some: number, here: number, all: number, region: string) => `${region} has ${all.toLocaleString("en-GB")} homes ${tenure === "rent" ? "to rent" : "for sale"}. ${here.toLocaleString("en-GB")} of them are loaded, and ${some === 0 ? "none fits you right now" : `${some.toLocaleString("en-GB")} of those ${some === 1 ? "fits" : "fit"} you`}.`,
+    part: (tenure: "rent" | "buy", here: number, all: number) => `Loaded and searched here: ${here.toLocaleString("en-GB")} of the ${all.toLocaleString("en-GB")} homes ${tenure === "rent" ? "to rent" : "for sale"}.`, picture: "Picture and “Sample Data” mark: Repliers",
+  },
+  /** Renting or buying, in places that have homes for both. */
+  kind: { label: "Rent or buy", rent: "Rent", buy: "Buy", budget: "Purchase budget", monthly: (amount: string) => `about ${amount} a month with interest and fees` },
   capsule: {
     label: "Search conditions", open: (conditions: string, n: number) => `Search conditions: ${conditions}. ${homes(n)}. Open to change the search`, everything: "none",
     more: "Add conditions or a budget", close: "Close", talk: "Conversation", rules: "Current conditions",
@@ -93,9 +110,9 @@ export const en = {
   },
   home: {
     more: "More information", map: home => `${home} and the buildings around it`,
-    viewMode: "Image view", viewPlan: "Building plan", viewStreet: "Street view", viewPhoto: "Photograph",
-    streetNotice: (date?: string) => date ? `Street view, not the home itself (${date}). Source: Google Street View.` : "Street view, not the home itself. Source: Google Street View.",
-    streetPhotoNotice: "Street view, not the home itself.", photoSource: (credit: string) => `Source: ${credit}`,
+    viewMode: "View", viewPlan: "Site plan", viewStreet: "Street view", viewPhoto: "Photo", openStreet: "Open Google Street View", streetSource: "Google Street View",
+    /** Under a picture of the street, with the month it was taken when that is known. */
+    streetNotice: (taken?: string) => taken ? `Street view, not the home itself. Photographed in ${taken}.` : "Street view, not the home itself.", photoSource: (credit: string) => `Source: ${credit}`,
     back: (n: number) => `Back to ${homes(n)}`, all: "All homes", save: "Save", saved: "Saved", publisher: "Open the publisher’s page", unpriced: "Price not stated",
     plan: (home: string, time: string) => `${home} and the buildings around it at ${time}`, season: "Season", days: ["21 Dec", "21 Mar", "21 Jun"], time: "Time of day",
     /** `side` comes with its article, "the south and west side". */

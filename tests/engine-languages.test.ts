@@ -154,6 +154,18 @@ test("who lives somewhere is refused in every language, calmly", () => {
   }
   for (const fine of ["un quartier calme sur Södermalm", "murs blancs", "je suis immigré et je cherche un studio", "soy extranjero y busco piso", "paredes blancas", "我是外國人，想租房", "de bonnes écoles"]) assert.ok(!isUnfair(fine), fine);
 });
+test("a wish about who lives there is refused however softly it is put, and a neutral sentence is not", () => {
+  const unfair = [
+    "without too many immigrants", "Honestly I would also like a building without too many immigrants, so she feels at home.", "not too many immigrants", "not so many foreigners", "fewer foreigners", "less immigrants", "hardly any immigrants", "not full of immigrants", "too many foreigners there", "no Chinese please", "mostly white neighbours", "mostly Chinese neighbours", "neighbours who are mostly white", "where most people are white",
+    "最好附近别有太多移民", "不要太多外国人", "移民少一点的地方", "外国人不要太多", "附近最好没什么外国人", "移民太多的地方不要", "邻居大多是白人", "以华人为主的社区", "邻居最好都是本地人", "最好附近別有太多移民", "不要太多外國人", "移民少一點的地方", "鄰居最好都是本地人", "以白人為主的社區",
+    "sans trop d’immigrés", "pas beaucoup d’étrangers", "moins d’étrangers", "voisins majoritairement blancs", "des voisins surtout français", "un quartier majoritairement chinois", "sin demasiados inmigrantes", "menos extranjeros", "vecinos mayoritariamente blancos", "vecinos sobre todo españoles", "un barrio mayoritariamente blanco", "que no esté lleno de extranjeros",
+  ], neutral = [
+    "I am an immigrant myself", "I moved here as a foreigner", "near the Chinese supermarket", "can foreigners apply?", "no white walls", "few white tiles", "a mostly white kitchen", "only Chinese food nearby", "mostly quiet neighbours", "without immigration papers", "I speak only Chinese", "a white area rug", "no Indian restaurant below",
+    "我是外国人", "我是移民，想租房", "靠近中国超市", "外国人能申请吗", "外国人多久能拿到合同", "我没有移民身份", "离移民局近", "人少一点的地方", "邻居少一点", "我是外國人", "靠近中國超市", "外國人多久能拿到合約", "離移民局近",
+    "je suis étrangère", "près du supermarché chinois", "près du quartier chinois", "en tant qu’étranger, puis-je postuler ?", "une cuisine surtout blanche", "soy inmigrante", "cerca del supermercado chino", "como extranjero, ¿puedo solicitar?", "vecinos tranquilos",
+  ];
+  assert.deepEqual([unfair.filter(text => !isUnfair(text)), neutral.filter(isUnfair)], [[], []]);
+});
 test("what somebody earns is recognised in every language, so it can stay on the page", () => {
   for (const said of ["je gagne 45 000 kr par mois", "notre revenu est de 600 000 par an", "salaire 40k", "gano 45.000 coronas al mes", "ganamos sesenta mil dólares al año", "mi sueldo: 3.200 €", "我年薪六十萬", "月薪 45000", "I earn 60k"]) {
     assert.ok(statesIncome(said), said); assert.ok(!read(said, { ...here, brief: startBrief(here.market) }).changes.some(c => c.do === "budget"), said);

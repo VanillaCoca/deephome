@@ -8,9 +8,12 @@ import { checkedLabel, openIn, placeName } from "@/components/pages/facts";
 import { pageLang } from "@/lib/language";
 import { money } from "@/src/engine";
 import { numbers } from "@/src/i18n";
+import { messages } from "@/src/messages";
 import { rich } from "@/src/messages/rich";
 import { sources } from "@/src/messages/sources";
 import { sunAt } from "@/src/sun";
+import { SOURCE } from "@/src/web/sampleMarket";
+import { sampleMarkets } from "@/src/web/samples";
 
 export async function generateMetadata(): Promise<Metadata> { const { title, description } = sources[await pageLang()]; return { title, description }; }
 
@@ -49,7 +52,7 @@ async function street() {
 const seasons = [[11, 21], [2, 21], [5, 21]] as const;
 
 export default async function SourcesPage() {
-  const lang = await pageLang(), t = sources[lang], example = await street(), living = markets.filter(m => m.living.transitPass || m.living.electricityPerM2 || m.living.mortgageRate);
+  const lang = await pageLang(), t = sources[lang], [example, samples] = await Promise.all([street(), sampleMarkets()]), living = markets.filter(m => m.living.transitPass || m.living.electricityPerM2 || m.living.mortgageRate);
   return <Page>
     <Title className="max-w-[20ch]">{t.title}</Title>
     <p className="mt-4 max-w-[60ch] text-headline-regular text-pretty text-text-secondary">{t.lead}</p>
@@ -61,6 +64,7 @@ export default async function SourcesPage() {
         <h3 className="text-body-medium text-text-primary">{placeName(market, lang)}</h3><p><Out href={market.source.url}>{market.source.name}</Out></p>
         <p className="tabular-nums sm:text-end"><time dateTime={market.checkedAt}>{t.homes.checked(openIn(market), checkedLabel(market, lang))}</time></p>
       </li>)}</ul>
+      {samples.length > 0 && <p>{linked(`<a>${SOURCE}</a>`, samples[0].source.url)}: {messages[lang].sample.total(samples.length, samples.reduce((sum, market) => sum + market.homes, 0))} {messages[lang].sample.note}</p>}
       <p>{t.homes.groups}</p>
     </Part>
 

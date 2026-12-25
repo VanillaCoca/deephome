@@ -4,7 +4,7 @@ import { RiHeart3Line, RiUser3Line } from "@remixicon/react";
 import { useSignIn } from "@/components/account/SignIn";
 import { Logo } from "@/components/brand/Logo";
 import { Preferences, useText } from "@/components/preferences/Language";
-import { marketName } from "@/src/engine";
+import { cityName } from "@/components/pages/facts";
 import { cx } from "@/utils/cx";
 import { useSearch } from "./store";
 import { PlacePicker } from "./PlacePicker";
@@ -29,7 +29,7 @@ export function Header({ signedIn }: { signedIn?: boolean }) {
     if (id === market.id) return;
     // Money that is worth the same there comes along. In another currency the amount would mean something else.
     const next = markets.find(m => m.id === id)!, budget = next.currency === market.currency ? version?.brief.budget : undefined;
-    void change([{ do: "market", market: id }, ...(budget ? [{ do: "budget" as const, ...budget }] : [])], marketName(next, lang));
+    void change([{ do: "market", market: id }, ...(budget ? [{ do: "budget" as const, ...budget }] : [])], cityName(next, lang));
   };
   // Opaque: under a see-through bar the black drawings turn into grey smudges.
   return <header className={cx("sticky top-0 z-50", version && "bg-background-full")}>

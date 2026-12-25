@@ -132,8 +132,9 @@ reply stay plain speech. No change is answered with silence.
 `app/api/chat` uses AWS Bedrock (`src/web/bedrock.ts`) to run a broker-style adviser (`src/web/adviser.ts`). The engine reads
 plain conditions at once, then the adviser converses like an experienced broker: it starts from the person's situation,
 updates or compares the search through checked tools (`change_search`, `what_if`), and recommends real homes with their
-drawbacks, tappable replies and a brief summary of needs (`show`). Every sentence is checked against the engine's facts and
-numbers before reaching the user, and sentences with income or unfair wishes never leave the browser or reach the model.
+drawbacks, tappable replies and a brief summary of needs (`show`). Numbers and names in each sentence are held against the
+facts of the home it speaks about before anybody sees it. A hard limit is only taken when the person stated it; what follows
+from their life becomes a wish. A sentence with an income or an unfair wish never reaches the model.
 Access is gated by `LLM_REQUIRES_AUTH` (signed-in members only when `"true"`, or everyone within per-minute, daily and
 server-wide limits). Without a key, without access, on an error or after a wait, the engine's own reader and writer answer.
 The product must remain good with the model switched off.

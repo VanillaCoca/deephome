@@ -12,9 +12,10 @@ import { apply } from "./brief";
 import { costOf, mustLabel } from "./decide";
 import { factAsked } from "./facts";
 import { income, incomeAfter, incomeOf, incomeYearly, statesIncome, unfair } from "./fair";
-import { aimIds, aimLabel, knowledge } from "./knowledge";
+import { aimIds, aimLabel, knowledge, metresBetween } from "./knowledge";
 import { carriesNothing, english, fold, languageOf, plain, understood, type Tongue } from "./language";
 import { marketName, namesOf } from "./names";
+import { mentioned } from "./mentioned";
 import { amount, numberOf, small } from "./numbers";
 import type { Access, Aim, AimId, Brief, Change, Feature, Home, Market, Must, Place } from "./types";
 import { money, roomsLabel } from "./words";
@@ -40,12 +41,14 @@ const cityPattern = (market: Market) => namesOf(market).map(word).join("|");
 
 /** `home` is the name that homes there carry. "Vantaa" is a city with many homes and also another word for the station Tikkurila. */
 interface Mention { name: string; place?: Place; area: boolean; home?: string }
-interface Places { re: RegExp; by: Map<string, Mention> }
-const placeCache = new WeakMap<Market, { homes?: Home[]; places: Places }>();
+/** `long` finds the names with the city in them, "Uppsala University". */
+interface Places { re: RegExp; long?: RegExp; by: Map<string, Mention> }
+/** By market and then by its homes, because one sentence asks for the names with and without them. */
+const placeCache = new WeakMap<Market, WeakMap<object, Places>>();
 /** Ordinary words that are also the name of some neighbourhood. */
 const ordinary = new Set("centrum,center,centre,central,centro,city,park,parc,parque,station,gare,university,campus,downtown,garden,lake,hill,school,city centre,city center,town centre,innerstan,keskusta".split(","));
 function placesOf(market: Market, homes?: Home[]): Places {
-  const ready = placeCache.get(market); if (ready && ready.homes === homes) return ready.places;
+  const kept = placeCache.get(market) ?? new WeakMap<object, Places>(), ready = kept.get(homes ?? market); if (ready) return ready;
   const by = new Map<string, Mention>(), add = (key: string, mention: Mention) => { const k = plain(key).trim(); if (k.length > (/[\u4e00-\u9fff]/.test(k) ? 1 : 2) && !ordinary.has(k)) { const old = by.get(k); by.set(k, old ? { ...old, place: old.place ?? mention.place, area: old.area || mention.area, home: old.home ?? mention.home } : mention); } };
   for (const place of market.places) for (const name of [place.name, ...place.also ?? []]) add(name, { name: place.name, place, area: place.kind === "area" });
   for (const name of [market.centre.name]) add(name, { name, place: { name, at: market.centre.at, kind: "station" }, area: false });
@@ -56,9 +59,9 @@ function placesOf(market: Market, homes?: Home[]): Places {
     const own = plain(named[1] ?? named[2]), city = namesOf(market);
     for (const name of city.includes(own) ? city : [own]) for (const key of hasChinese(name) ? [name + "大学"] : [`university of ${name}`, `${name} university`, `universite de ${name}`, `universite d ${name}`, `universidad de ${name}`]) add(key, { name: place.name, place, area: false });
   }
-  const names = [...by.keys()].sort((a, b) => b.length - a.length);
-  const places = { by, re: names.length ? new RegExp(names.map(word).join("|"), "g") : /(?!)/g };
-  placeCache.set(market, { homes, places });
+  const names = [...by.keys()].sort((a, b) => b.length - a.length), city = new RegExp(cityPattern(market)), long = names.filter(name => city.test(name) && name.replace(city, "").trim().length > (hasChinese(name) ? 1 : 2));
+  const places: Places = { by, re: names.length ? new RegExp(names.map(word).join("|"), "g") : /(?!)/g, ...(long.length ? { long: new RegExp(long.map(word).join("|"), "g") } : {}) };
+  placeCache.set(market, kept.set(homes ?? market, places));
   return places;
 }
 /** Short names that are also a word somewhere, "LES" in "les fenêtres" or "SU" in "su barrio". They count only in capitals. */
@@ -133,6 +136,43 @@ const joined = /^ *(?:区|那边|附近)?(?:(?:, *)?(?:or|and|nor|neither|och|el
 /** "Anywhere but Kista": this "but" does not start another clause. */
 const anywhereBut = /\b(?:any ?where|every ?where|any ?place|any (?:area|neighbou?rhood|district|part|place)|all (?:areas|places|over)|all|everything|anything)(?: else)? +(?:but|except(?: for)?)\b/g;
 
+/* ---------------------------------------------------------------- places that only come up */
+
+/** People somebody talks about. These patterns meet a sentence before French and Spanish are turned into English. */
+const folk = "(?:friends?|famil(?:y|ies)|parents|mother|father|mom|mum|dad|sisters?|brothers?|grand(?:parents|mother|father|ma|pa)|in laws|colleagues?|relatives?|girlfriend|boyfriend|partner|husband|wife|kids|children|daughters?|sons?|amie?s?|copains?|copines?|compagne|compagnon|famille|mere|pere|s(?:oe|œ)urs?|freres?|collegues?|mari|femme|enfants?|filles?|fils|amig[oa]s?|familia|padres?|madre|herman[oa]s?|abuel[oa]s?|companer[oa]s?|novi[oa]|pareja|marido|mujer|hij[oa]s?|ex(?:marido|mujer|novi[oa])?|vanner|kompis(?:ar)?|foraldrar|mamma|pappa|syster|bror)";
+const folkZh = "(?:朋友|同学|家里?人|父母|爸妈|爸爸|妈妈|姐姐|妹妹|哥哥|弟弟|姊姊|姐妹|姊妹|兄弟|女儿|儿子|孩子|男友|女友|同事|亲戚|前任|前夫|前妻|公婆|岳父母|外婆|外公|奶奶|爷爷|阿姨|叔叔|舅舅|老公|老婆|先生|太太|闺蜜|[她他])(?:们)?";
+const still = "(?:(?:all|both|also|now|currently|still|already|just|mostly|who|that|tous|toutes|aussi|actuellement|encore|maintenant|qui|tod[oa]s|tambien|ahora|todavia|que|nu|ocksa|alla) )*", inside = "(?:in|at|near|on|around|a|au|en|dans|sur|pres de|cerca de|por|i|pa|vid) (?:(?:the|le|la|l|el) )?", stillZh = "(?:现在|目前|如今|也|都|就|还|一直|全|大多|大部分|已经|是)*";
+/** "My friends live in Kista", up to the place. Only a wish to live in a place is a condition. */
+const others = new RegExp(`\\b(?:${folk} ${still}(?:lives?|living|are living|is living|is|are|habite(?:nt)?|vit|vivent|loge(?:nt)?|sont|est|viven?|estan?|bor)|(?:she|he|they|elles?|ils?|ell[oa]s?|el|hon|han) ${still}(?:lives?|habite(?:nt)?|vit|vivent|loge(?:nt)?|viven?|bor)|(?:have|has|got|ai|(?:on|il|elle) a|avons|tengo|tenemos|tiene|har) (?:\\w+ ){0,2}${folk}) ${inside}$|(?<!(?:和|跟|与|同|带着?)(?:我|的|几个|一个|一些|男|女)*)${folkZh}${stillZh}(?:住在?|在|搬到了?|搬去了?) *$`);
+/** The same for the home they have now. */
+const atHome = new RegExp(`(?<!\\b(?:should|could|can|would|will|might|if|where|that|so|si|ou|donde|cuando) )\\b(?:(?:i|we|je|j|nous|on|jag|vi) ${still}(?:live|lived|used to live|(?:am|are) (?:living|staying)|rent|habite|habitons|habitais|vis|vit|vivons|loge(?:ons)?|bor)|(?:im|were) ${still}(?:living|staying)|vivo|vivimos|vivia|viviamos) ${still}(?:(?:in|dans|en|i) (?:an?|une?|the|our|notre|nuestro|ett|en) (?:\\w+ ){0,3}(?:studio|flat|apartment|house|room|home|place|appart\\w*|maison|logement|estudio|piso|casa|apartamento|lagenhet) )?${inside}$|(?<![想要会能让])我们?家${stillZh}在 *$|(?:(?<![想要会能让])(?:我们?|咱们?)|(?=现在|目前|如今))${stillZh}(?:住|租)(?:在|的是)? *$`);
+/** "The school of my daughter is in": the school, and not the daughter. */
+const theirDay = /\b(?:schools?|ecoles?|maternelle|colleges?|lycees?|creches?|garderies?|cours|bureau|travail|colegios?|escuelas?|instituto|guarderias?|clases?|oficina|trabajo) (?:de|du|des|del|of)\b[^,;.]{0,24}$/;
+/** "I grew up in Kista", "we come from Kista" and "cheaper than Kista". */
+const atOnce = new RegExp(`\\b(?:grew up|(?:was|were) born|ai grandi|(?:suis|est) nee?|creci|naci|nacio) ${inside}$|\\b(?:am|are|is|im|were|come|comes|came|moved|moving) from (?:the )?$|\\b(?:viens|venons|vient) d[eu]? ?(?:la |l )?$|\\b(?:vengo|venimos|soy|somos) de(?:l| la)? ?$|来自 *$|\\b(?!(?:rather|other)\\b)(?:\\w+er|more|less|plus|moins|mas|menos)\\b[^,;.!?]{0,20} (?:than|que) (?:(?:in|at|a|en) )?(?:the )?$|比 *$`), atOnceZh = /^ *(?:长大|出生)/;
+const staying = /\b(?:stay|remain|rester|quedar(?:me|nos)|stanna)\b|留在|继续住|不想(?:离开|搬走)/;
+const nearThem = new RegExp(`\\b(?:near|close|closer|next)(?: to)? (?:them|her|him|(?:my|our) ${folk})\\b|\\b(?:visit|see|meet|help)(?:ing)? (?:(?:up )?with )?(?:them|her|him)\\b|\\b(?:pres|proche) d(?:e|es)? ?(?:eux|elles?|lui|(?:mes|ma|mon) ${folk})\\b|\\bl(?:es?|a) (?:vois|voir|visite|voyons)\\b|\\bcerca de (?:ell[oa]s?|el|(?:mis?|nuestr[oa]s?) ${folk})\\b|\\bl[oae]s? (?:veo|vemos|visito|visitamos)\\b|\\bverl[oa]s?\\b|(?:离|靠近|挨着|跟|和)${folkZh}.{0,6}(?:近|不远)|(?:常|每周|每天|每个?(?:星期|礼拜|周末|月)|周末).{0,8}(?:去|见|聚|看|找)|(?:见|看望|照顾)[她他]们?|\\bwhere (?:my|our) ${folk}\\b`);
+/** "We meet friends in", "I play football in": somewhere they go, up to the place. */
+const active = new RegExp(`\\b(?:(?:i|we|he|she|they|and|(?:my|our) \\w+) (?:(?:often|always|usually|sometimes|also|regularly|both) )*(?:goe?s?|meets?|visits?|plays?|trains?|teach(?:es)?|volunteer)|(?:je|j|nous|on|il|elle|ils|elles|et) (?:(?:me|m|nous|se|s|y|les?|la) )*(?:(?:vais|va|allons|vont)(?= (?:a|au|en|chez) )|vois|voit|voyons|retrouv(?:e|ons)|jou(?:e|ons)|rencontre|visit(?:e|ons)|entraine)|(?:voy|va|vamos|van)(?= (?:al?|en) (?!\\w+[aei]r(?:me|nos|se)?\\b))|qued(?:o|amos)|jueg[oa]|jugamos|visit(?:o|amos)|veo|vemos|entren[oa]) (?:(?!(?:live|living|move|rent|buy|look|looking|homes?|flats?|apartments?|house|habiter|vivre|louer|acheter|demenager|emmenager|installer|logements?|appart\\w*|maison|vivir|mudar\\w*|alquilar|comprar|pisos?|casa|studios?|estudio|landlord|agent|broker|viewings?|proprietaire|casero)\\b)\\w+ ){0,5}(?:in|at|to|a|au|en|dans|chez) (?:(?:the|la|le|l|el) )?$|(?:经常|常常?|每天|每周|每个?(?:星期|礼拜|周末|月)|周末|总是|老是)[^,，。]{0,6}(?:去|到|在) *$`);
+const activeZh = /^ *(?:附近|那边)?(?:见(?!过)|聚|健身|开会|打球|踢球|跑步|运动|锻炼|上课|吃饭)/, dailyZh = /^ *(?:附近|那边)?(?:的?[^,，。!！?？]{0,6}(?:上班|工作|上学|读|念|学习|实习|上课)|(?:找(?!我)|租|买|选|挑|看))/;
+/** What somebody says about today, once French and Spanish are English. */
+const today = "(?:(?:right |just )?now|currently|today|at (?:the|this) moment|these days|aujourd hui|actuellement|maintenant|in (?:it|is|this) momento?|ahora(?: mismo)?|actualmente|hoy|(?:just )?nu)", todayZh = "(?:现在|目前|如今|当前)";
+const some = "(?:one|two|three|four|five|[1-9])", dwelling = `(?:(?:only|just) )?(?:an? )?(?:(?:tiny|little|small|cramped|dark|petite?|pequen[oa]) )*(?:studio|bedsit|${some} ?(?:bed ?rooms?|rooms?|pieces?)|(?:flat|apartment|house|place) (?:of|with) ${some} (?:bed ?rooms?|rooms?|pieces?))`, dwellingZh = "(?:一?[个间套])?(?:大?单间|开间|studio|[一二两三四1-5](?:居室?|室(?:[一二两]厅)?|房(?!子|间)|个房间|间房间?|间屋子?|间卧室|个卧室))";
+const paying = "(?:pay|(?:am |are )?paying|paie|paye|payons|betalar)";
+/** "We now have two rooms" and "I pay 9000 now for a studio": the home they have. */
+const haveNow = `\\b(?:${today},? (?:i|we) have|(?:i|we) (?:${today} have|have ${today})) ${dwelling}\\b|\\b(?:i|we) have ${dwelling},? ${today}\\b|(?<=\\b(?:${today},? (?:(?:i|we) )?(?:${paying}|pago|pagamos) (?:[^,;.!?]|[.,](?=\\d)){0,20}|(?:(?:i|we) ${paying}|pago|pagamos) (?:[^,;.!?]|[.,](?=\\d)){0,20}${today} ))for ${dwelling}\\b|(?:我们?|家里?)${todayZh}(?:只|就)?有${dwellingZh}|${todayZh}(?:(?:我们?|家里?)(?:只|就)?有|只有|(?:的?(?:房子|家))?是)${dwellingZh}|${todayZh}有${dwellingZh}(?=[,，。 ]*(?:太|有点|不够|住不下|挤))`;
+/** An office that is somewhere, and not at home. */
+const officeAt = "\\b(?:(?:my|our|his|her|their|the|\\w+s) )?office is(?: (?:located|situated|based))?(?= (?:in|at|near|on|by|close|far|outside|around|\\d))(?! (?:in|at|on|near|by) (?:(?:the|my|our|an?) )?(?:home|house|flat|apartment|studio|bed ?room|living|kitchen|basement|cellar|attic|garage|hallway|corner|dining|same)\\b)", inTown = "(?:(?:city )?cent(?:er|re)|city|down ?town|centrum|middle|suburbs?|metro)";
+const apart_ = ",;.!?，。！？；、", part_ = `[^${apart_}]*`;
+/** "How far is Kista from KTH?" and "is it cheaper in Kista than in Solna?" ask about the map. How long a queue or a contract is, is another matter. */
+const way = `\\bhow (?:far|long|many (?:minutes|stops|stations))\\b|\\b(?:combien de (?:temps|minutes|stations|km|kilometres)|quelle distance)\\b|\\b(?:cuanto (?:tiempo|se tarda|tardo|tarda|hay)|cuantos (?:minutos|kilometros)|que distancia)\\b|多久|多远|多长时间|几分钟|几站|(?:远|近)(?:吗|不远|不近)|\\b(?:is|est|esta|queda) (?:it|this|that|this one|ce|eso|esto|${P})(?: est)? (?:\\w+ ){0,2}(?:far|close|near|loin|pres|proche|lejos|cerca)\\b|(?:${P}|\\bc) (?:is|est|esta|queda) (?:\\w+ ){0,2}(?:far|loin|lejos)\\b|\\b(?:is|are|est|es|esta)\\b(?=${part_}${P}${part_}${P})${part_}\\b(?:than|que)\\b|${P} *比 *${P}`;
+const asksWay = new RegExp(way), wayAsked = new RegExp(`(?<=^|[${apart_}])(?!${part_}(?:queue|wait|lease|contract|attente|bail|espera|cola|contrato|stay|rester|quedar|排|等|租|住|合同))(?= *${P} *,|${part_}${P})(?: *${P} *, *)?${part_}(?:${way})${part_}`, "g");
+/** The end of the way, "how long to KTH?", is somewhere they go. */
+const wayTo = new RegExp(`(?:\\b(?:to|till|a|au|hasta)|到|去|离|距离?) *(?:(?:the|la|le|l) )?${P}|\\b(?:far(?: away)?|close|near|loin|lejos|pres|proche|cerca) (?:(?:from|to|of|de|d|du|des|a) )?(?:(?:the|la|le|l) )?${P}`);
+/** "You said Brooklyn was cheaper" repeats, up to where they go on: "so show me Queens". */
+const youSaid = new RegExp(`(?<=^[\\s¿¡]*|[${apart_}] *)(?:(?:but|so|and|wait|well|ok|hey|mais|et|alors|pero|y|entonces|但是?|可是|那|可) *)*(?:\\b(?:(?:earlier|before|just now) )?(?:did(?:nt)? you (?:just |not )?(?:say|tell (?:me|us)|mention)|you (?:(?:just|also|already|even|had|have|ve) )*(?:said|told (?:me|us)|mentioned|claimed)|(?:vous|tu) (?:(?:m|me|nous|n|ne) )*(?:avez|aviez|as|avais) (?:(?:pas|deja|bien) )*(?:dit|parle|mentionne)|vous disiez|tu disais|(?:(?:no|me|nos|ya|antes) )*(?:dijiste|decias|mencionaste|comentaste|(?:has|habias) (?:dicho|mencionado|comentado))|du (?:sa|sade|namnde))\\b|[你您](?:刚刚|刚才|刚|之前|前面|上次|不是|明明|都|也|还|已经)*(?:说|讲|提到|告诉我)(?:过|了)?(?![的得]))`
+  + `(?:(?![,，]? *(?:\\b(?:so|but|then|donc|mais|alors|pero|entonces|asi que|men)\\b|所以|那就|那我|那么|但是?|不过|可是)|[,，] *(?:\\b(?:i|we|je|j|nous|quiero|queremos|show)\\b|我|给))(?:[^.!?。！？;；]|\\.(?=\\d)))*`, "g");
+
 /** Questions about the result change nothing. */
 const costly = /\b(?:what|how much)\b.*\bcosts?\b|\bcosts how much\b|\bhow much (?:is|for|do|does|would|pay|pago|pagaria|paie|more|cheaper|too expensive|(?:of )?(?:an?|the)|it)\b|\bprice (?:of )?(?:an?|the|having)\b(?! ?\d)|(?:要|贵|花|是|加)?多少钱|贵多少|值多少|差多少|要多少(?=\s*(?:[?？]|$))/;
 const curious = /^[\s¿¡]*(?:but |and |so |ok |no )?why\b|\bcompare\b|\bwhats? (?:is )?the difference\b|为什么|为何|为啥|对比一?下?|比较一下|比一比|(?:有什么|有何|哪里)(?:区别|不同|差别|不一样)|差在哪/;
@@ -141,6 +181,12 @@ export const asksWhy = (text: string) => curious.test(understood(text));
 /** "Just tell me which one." */
 const picking = /\b(?:recommend(?:ation)?s?|suggest(?:ion)?s?|just show me|surprise me|which (?:one|home|flat|apartment) (?:would|should|do|is)|what would you (?:pick|choose|take)|recommande[rz]?|conseille[rz]?|laquelle|lequel|recomien\w*|recomenda\w*|aconsej\w*|cual (?:elegirias|me)|rekommendera\w*)\b|推荐|帮我(?:选|挑)|哪一?[套间个](?:最|比较|更)?(?:好|合适|适合)|直接(?:给|看|说|推|选|告诉)|随便(?:来|看|推)/;
 export const asksPick = (text: string) => picking.test(plain(text));
+/** "Would you pay for three rooms or take a cheaper two?" weighs two ways and wishes for neither. */
+const torn = /(?:\bif you were (?:us|me|in (?:our|my) (?:place|shoes)),? *)?\b(?:would you (?:rather|pay|take|pick|choose|go|get|prefer|recommend)|should (?:i|we)|is it better|(?:(?:vous|tu) )?(?:prendri|choisiri|feri|paieri|conseilleri)(?:ez|as|ais)|dois je|devrais je|devrions nous|vaut il mieux|(?:cog|eleg|escog|tom|pag|prefer)[aei]rias|deberi(?:a|amos))\b[^.!?;]*\bor\b[^.!?;]*|(?:[你您](?:会|觉得)?|是|该)(?:选|租|要|住|挑|推荐)[^。！？?!;；]{1,20}还是[^。！？?!;；]*/;
+/** "Is a cheaper one better?" and "are the cheaper ones noisier?": what stands before and after the word. */
+const weighed = [/(?:^|[,;.!?] *|\b(?:and|so|but|ok|then) )(?:(?:is|are|would|will) (?!there\b|it that\b|you\b|i\b|we\b)|should (?:i|we)\b|would you (?:rather|pay|take|pick|choose|go|prefer|recommend)\b)(?:(?!\bbut\b)[^,.!?;])*$/, /^(?: \w+){0,2} than (?!th(?:is|at|ese|ose)\b|the (?:last|first|one)|\d)|^的?[^,，。!！?？]{0,6}(?:会(?!有)|更|比较)[^,，。]{1,10}(?:吗|[?？])/];
+/** Somebody they leave: "separating from", then the person, or the person, then "and I are getting divorced". */
+const parting = [/\b(?:leav(?:e|ing)|left|quitt\w+) $/, /\b(?:separ\w*|divor[cs]\w*|brok\w+|break\w*|split\w*|romp\w*|roto|dej\w+|part(?:ed|ing)|slut|skil\w+) (?:(?:up|ways|from|of|at|off|it|fran) ){0,2}$/, /^ *(?:(?:and|i|me|we|are|am|is|have|has|ve|just|recently|getting|going|through|a|to|nos|hemos|vi) )*(?:divor[cs]|separ|split|broke|rompu|roto|skil)|^(?:最近|刚刚?|已经|要|正在|准备|快)*(?:分手|离婚|分开|分居)/];
 
 /* ---------------------------------------------------------------- features */
 
@@ -179,7 +225,12 @@ const per = "(?:\\s*(?:(?:per|a|each|every|/|i|par|om) ?(?:month|mo\\b|manad(?:e
 const otherUnit = "(?:(?:min(?:s|ute[srn]?|uter|uters|utos?)?|h|hrs?|hours?|heures?|horas?|timm(?:e|ar)|days?|dagar|jours|dias|weeks|veckor|semaines?|semanas?|months|manader|mois|meses|years|ans|anos|m2|sqm|kvm|sq\\.? ?ft|sqft|square|km|kilomet(?:er|re)s?|met(?:er|re)s?|floors?(?! ?\\d)|storeys?|stops?|percent|pour cent|por ciento)\\b|m²|%|(?:分钟|分(?!之)|小时|钟头|刻钟|天|星期|礼拜|周(?!租)|年|公里|米|公尺|平方|平(?![时均])|坪|尺|楼|层|站|岁)|个(?:月|小时|钟头|星期|礼拜))";
 const notMoney = `(?!\\d|(?:(?<!\\d{3})[.,]\\d+)?\\s*(?:(?:~|to|or|and|a|et|y|o|到|至)\\s*\\d+\\s*)?${otherUnit})`;
 const nice = (value: number) => { const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, value))) - 1); return Math.round(value / (step / 2)) * (step / 2); };
-const flat = (re: RegExp | string) => typeof re === "string" ? new RegExp(re, "g") : re.global ? re : new RegExp(re.source, "g");
+const patterns = new Map<string, RegExp>();
+/** A pattern that finds every match, built once for all sentences. */
+function flat(re: RegExp | string) {
+  if (typeof re !== "string" && re.global) return re;
+  const source = typeof re === "string" ? re : re.source, known = patterns.get(source) ?? new RegExp(source, "g"); patterns.set(source, known); return known;
+}
 
 /** "最多 14000，30 分钟" and "14000,30 min" are two numbers. A comma belongs to a number only where digits touch it on both sides, and never before a few digits with a unit of their own. */
 const units = "(?:min|m[²2]|sqm|kvm|sq|h\\b|hrs?\\b|hours?|heures?|horas?|rooms?|bed|br\\b|rum|rok|r\\.?o\\.?k|pi[eè]ces?|chambres?|habitaci|dormitorio|cuartos|people|persons?|personnes|personas|adult|floor|[ée]tage|planta|分|小[时時]|[室房间間人平坪层層楼樓个個])";
@@ -226,8 +277,9 @@ function schoolElsewhere(text: string, { market, markets }: Context) {
   return cities.size === 1 && !studied.test(words) ? [...cities][0] : undefined;
 }
 /** A school is in one city, so "30 minutes to KTH" is a search in Stockholm, wherever the page started. A company is not: people work for Google everywhere. */
-export function read(text: string, context: Context): Heard {
-  const heard = readIn(text, context); if (heard.changes.some(c => c.do === "market" || (c.do === "goTo" && c.place))) return heard;
+export function read(text: string, given: Context): Heard {
+  // Of hundreds of sample cities only the one that the sentence names is looked for.
+  const context = { ...given, markets: mentioned(text, given.markets, given) }, heard = readIn(text, context); if (heard.changes.some(c => c.do === "market" || (c.do === "goTo" && c.place))) return heard;
   const [market, names] = schoolElsewhere(text, context) ?? []; if (!market) return heard;
   const move = moving(market, context.market, context.brief), there = readIn(text, { ...context, market, brief: apply(context.brief, move), about: undefined, homes: undefined });
   if (!there.changes.some(c => c.do === "goTo" && c.place && names!.includes(c.place.name))) return heard;
@@ -265,13 +317,17 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   t = t.reword(/瑞典克朗/g, "克朗").reword(/\bswedish kron(?:or|a)\b|\bcouronnes? suedoises?\b|\bcoronas? suecas?\b/g, "sek");
   if (new RegExp(unfair.source, "i").test(t.text)) { take(unfair, () => {}); steps.push(leaving[lang]); }
 
+  take(youSaid, () => false);
+
   /* where */
+  /** A place that only comes up moves nothing: my parents live there, how far is it. */
+  const comesUp = (text: string, at: number) => { const left = text.slice(Math.max(0, at - 80), at), start = Math.max(...[...apart_].map(c => left.lastIndexOf(c))) + 1; return others.test(left) || atOnce.test(left) || asksWay.test(left.slice(start) + text.slice(at).split(new RegExp(`[${apart_}]`))[0]); };
   const from = /(?:\b(?:from|fran|de|desde|depuis)|来自|从)\s*$/, found: Mention[] = [], letter = (mention: Mention) => { found.push(mention); return String.fromCharCode(FIRST + found.length - 1); };
   // "Uppsala University" is one name, so it is read before the city in it.
   for (const other of [...markets].sort((a, b) => Number(b.id === market.id) - Number(a.id === market.id))) {
-    const { by } = placesOf(other, other.id === market.id ? homes : undefined), city = new RegExp(cityPattern(other)), long = [...by.keys()].filter(name => city.test(name) && name.replace(city, "").trim().length > (hasChinese(name) ? 1 : 2)).sort((a, b) => b.length - a.length);
-    if (long.length) t = t.reword(new RegExp(long.map(word).join("|"), "g"), match => {
-      if (other.id !== place.id) { if (place.id !== market.id) return match[0]; moveTo(other); }
+    const { by, long } = placesOf(other, other.id === market.id ? homes : undefined);
+    if (long) t = t.reword(long, match => {
+      if (other.id !== place.id) { if (place.id !== market.id || comesUp(t.text, match.index!)) return match[0]; moveTo(other); }
       return letter(by.get(match[0])!);
     });
   }
@@ -280,14 +336,41 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     take(`(?:${pattern})(?:市|的)?`, match => {
       if (from.test(text.slice(0, match.index)) || other.id === place.id || place.id !== market.id) return;
       if (pattern !== cityPattern(other) && other.country === place.country) return;
+      if (comesUp(text, match.index!)) return false;
       moveTo(other);
     });
   }
   const local = placesOf(place, place.id === market.id ? homes : undefined);
   const typed = (match: RegExpMatchArray) => source.slice(...(t.ranges(match.index!, match.index! + match[0].length)[0] ?? [0, 0]));
   t = t.reword(local.re, match => shouted.has(match[0]) && typed(match) !== typed(match).toUpperCase() ? match[0] : letter(local.by.get(match[0])!));
+  const at = (sign: string) => found[sign.charCodeAt(0) - FIRST];
+  const asPlace = (mention: Mention): Place | undefined => {
+    if (mention.place) return mention.place;
+    const spots = homes?.filter(h => h.at && (h.area === mention.name || h.city === mention.name)).map(h => h.at!); if (!spots?.length) return undefined;
+    return { name: mention.name, kind: "area", at: [0, 1].map(k => Math.round(spots.reduce((sum, s) => sum + s[k], 0) / spots.length * 1e4) / 1e4) as [number, number] };
+  };
+  take(wayAsked, (match, words) => {
+    const here = match[0].match(new RegExp(P, "g")); if (!here) return false;
+    const to = here.length === 1 && wayTo.test(match[0]) ? asPlace(at(here[0])) : undefined; if (!to || now.goTo) return false; goTo(to, words, .7);
+  });
+  {
+    // Where friends live, or where they themselves live now, is a story. It is somewhere they go when they want to be near or come often, unless their work is known.
+    const line = t.text, often = nearThem.test(line), stays = staying.test(line), marks: { at: number; from: number; end: number; go: boolean }[] = [];
+    for (const m of line.matchAll(new RegExp(P, "g"))) {
+      const start = Math.max(0, m.index! - 80), left = line.slice(start, m.index!), right = line.slice(m.index! + 1), last = marks[marks.length - 1], end = m.index! + 1 + /^ *(?:区|那边|那儿|那里|这边|附近|一带)?/.exec(right)![0].length;
+      if (dailyZh.test(right) || theirDay.test(left)) continue;
+      const theirs = others.exec(left), home = stays ? null : atHome.exec(left) ?? atOnce.exec(left) ?? (atOnceZh.test(right) ? /在 *$/.exec(left) : null), goes = active.exec(left) ?? (activeZh.test(right) ? /(?:去|到|在) *$/.exec(left) : null);
+      if (theirs && at(m[0]).place?.kind === "campus") continue;
+      if (theirs ?? home) marks.push({ at: m.index!, from: start + (theirs ?? home)!.index, end, go: Boolean(theirs) && often });
+      else if (goes) marks.push({ at: m.index!, from: m.index! - /(?:\S+ (?:(?:the|la|le|l|el) )?|(?:去|到|在) *)$/.exec(left)![0].length, end, go: true });
+      else if (last && last.at >= m.index! - 12 && joined.test(line.slice(last.end, m.index!))) marks.push({ ...last, at: m.index!, from: last.end, end });
+    }
+    for (const mark of marks) { const to = mark.go && !now.goTo ? asPlace(at(line[mark.at])) : undefined, ranges = t.ranges(mark.from, mark.end); if (to) goTo(to, said(ranges)); else lost.push(ranges); }
+    for (const mark of marks.reverse()) t = t.cut(mark.from, mark.end);
+  }
   // Names are safe now, so the rest of a French or Spanish sentence can become the English of the patterns.
   t = english(t, tongue);
+  take(torn, () => false);
   const two = /\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b.*\bi (?:earn|make)\b|\bi (?:earn|make)\b.*\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b|我(?:赚|挣|月入|年入|收入|月薪|年薪|工资).*(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友)|(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友).*我(?:赚|挣|月入|年入|收入|月薪|年薪|工资)/.test(t.text); // two people of one household who earn
   for (const [pattern, words] of limits) t = t.reword(pattern, words);
   for (const [pattern, count] of clock) t = t.reword(pattern, m => count(m) + (zh ? "分钟" : " min"));
@@ -297,14 +380,9 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     add({ do: "budget", amount: null, said: "" }, ...now.musts.map((m): Change => ({ do: "dropMust", key: m.key, ...(m.key === "feature" ? { feature: m.feature } : {}) })), ...now.aims.filter(a => a.said).map((a): Change => ({ do: "dropAim", id: a.id })), ...(now.goTo ? [{ do: "goTo" as const, place: null }] : []));
   });
   // The home they live in now is a story, not a wish: "our studio is driving us mad" asks for no studio. What is wrong with it stays to be read.
-  take(/\b(?:my|our|mon|ma|notre|mi|nuestr[oa]) (?:(?:current|present|old|tiny|little|small|cramped|shared|petite?|vieil|pequen[oa]|viej[oa]) )*(?:studio|estudio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|place|house|room|appart(?:ement)?|logement|chambre|piso|casa|apartamento|habitacion)\b(?: actuel(?:le)?| actual)?|\b(?:(?:we|i) (?:(?:currently|now) )?(?:live|rent|share)|(?:we are|i am|im|were) (?:currently |now )?(?:living|renting|sharing|stuck)) (?:in )?(?:an? )?(?:(?:tiny|little|small|cramped|shared|dark|noisy) )*(?:studio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|room)\b|(?:现在|目前|如今|当前)(?:住|租|待)(?:的|在|着)*(?:是|了)?(?:一?[个间套])?(?:(?:\d+(?:\.\d+)?|[一二两三四五六七八九十]+)多?(?:平方?米?|㎡|m2|个?平))?(?:的)?(?:大?单间|开间|studio|[一二两三四]居室?|[一二两三四]室[一二两]厅|合租房?|次卧|主卧|隔断间?|房子|地方|公寓)?/, () => {});
+  take(/\b(?:my|our|mon|ma|notre|mi|nuestr[oa]) (?:(?:current|present|old|tiny|little|small|cramped|shared|petite?|vieil|pequen[oa]|viej[oa]) )*(?:studio|estudio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|place|house|room|appart(?:ement)?|logement|chambre|piso|casa|apartamento|habitacion)\b(?: actuel(?:le)?| actual)?|\b(?:(?:we|i) (?:(?:currently|now) )?(?:live|rent|share)|(?:we are|i am|im|were) (?:currently |now )?(?:living|renting|sharing|stuck)) (?:in )?(?:an? )?(?:(?:tiny|little|small|cramped|shared|dark|noisy) )*(?:studio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|room)\b|\b(?:(?:we|i) )?(?:habit(?:e|ons)|vis|vivons|lou(?:e|ons)|vivo|vivimos) (?:in |at )?(?:an? )?(?:(?:tiny|petite?|small|pequen[oa]) )*(?:studio|\d (?:pieces?|rooms?|bedrooms?)|flat|house|a room)(?: of \d (?:pieces?|rooms?|bedrooms?))?\b|(?:现在|目前|如今|当前)(?:住|租|待)(?:的|在|着)*(?:是|了)?(?:一?[个间套])?(?:(?:\d+(?:\.\d+)?|[一二两三四五六七八九十]+)多?(?:平方?米?|㎡|m2|个?平))?(?:的)?(?:大?单间|开间|studio|[一二两三四]居室?|[一二两三四]室[一二两]厅|合租房?|次卧|主卧|隔断间?|房子|地方|公寓)?/, () => {});
+  take(haveNow, () => {});
   const notOnly = /(?:\b(?:not?|dont|pas) (?:only|just|necessarily|solo|solamente|unicamente|seulement|uniquement)(?: (?:in|at|near))?|不(?:只|仅|光)(?:是|在|要|想)*) *$/;
-  const at = (sign: string) => found[sign.charCodeAt(0) - FIRST];
-  const asPlace = (mention: Mention): Place | undefined => {
-    if (mention.place) return mention.place;
-    const spots = homes?.filter(h => h.at && (h.area === mention.name || h.city === mention.name)).map(h => h.at!); if (!spots?.length) return undefined;
-    return { name: mention.name, kind: "area", at: [0, 1].map(k => Math.round(spots.reduce((sum, s) => sum + s[k], 0) / spots.length * 1e4) / 1e4) as [number, number] };
-  };
   take(new RegExp(`${P}(?:很|太|有点)?(?:没意思)`), () => {});
   /** The name that a condition carries. */
   const areaOf = (mention: Mention) => mention.home ?? mention.name;
@@ -354,9 +432,11 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     }
   }
   const near = "near|close to|closer to|next to|around|by|beside|not (?:too |very |so |that )?far(?: away)? from|within reach of|(?:within |in )?walking distance (?:to|of|from)|nara|intill|lahella|pres d[eu](?: la)?|proche d[eu](?: la)?|a cote d[eu](?: la)?";
-  const goes = "(?:(?:i |we |my |she |he )?(?:work|working|study|studying|job|office|campus|classes|school|university|commute|commuting|go|going|travel)(?: is| are| is located)?|jobbar|arbetar|pluggar|studerar|travaille|etudie) (?:in|at|near|to|i|pa|vid|a) (?:the )?";
+  const goes = "(?:(?:(?:goe?s?|going) to )?(?:i |we |my |she |he )?(?:works?|working|study|studies|studying|job|(?<!home )office|campus|class(?:es)?|school|university|commute|commuting|goe?s?|going|travels?)(?: is| are| is located)?|(?:(?<!many )schools|day ?care|kindergarten|nursery|pre ?school|cours|lessons|kontor(?:et)?|jobb(?:et)?|(?:for)?skolan?|dagis)(?: of (?:(?:my|our|the) )?(?:kids?|child(?:ren)?|daughters?|sons?))? (?:is|are|ligger|ar)(?: (?:located|situated))?|gar i (?:(?:for)?skolan?|dagis)|jobbar|arbetar|pluggar|studerar|travaille|etudie) (?:in|at|near|to|i|pa|vid|a) (?:the )?";
+  // "Aalto in Otaniemi" is one spot, so the area around it is no condition.
+  t = t.reword(new RegExp(`(${goes}(${P})),? (?:in|at) (?:the )?(${P})`, "g"), m => { const [one, all] = [at(m[2]), at(m[3])]; return all.area && one.place && all.place && metresBetween(one.place.at, all.place.at) < 1000 ? m[1] : m[0]; });
   // Work or school without a name: the time still counts, measured to the last place they gave or to the centre.
-  t = t.reword(/\b(?:my |the )?(?:work(?:place)?|job|office|school|university|uni|campus|jobbet|skolan|mon travail|bureau)\b(?=[\s,.]*(?:$|by|under|within|in|and|with|max|at|less|or|but|for|on|is|no|up|about|\d|,|\.))(?<=\b(?:to|from|near|close to|till|fran|nara|de|of) (?:my |the |mon )?(?:work(?:place)?|job|office|school|university|uni|campus|jobbet|skolan|travail|bureau))|(?:我)?(?:公司|单位|办公室|学校)(?=附近|旁边|近|要?\s*\d|不超过|最多|\s*[一二三四五]?十)|(?<=到|去|离|近)(?:我)?(?:的)?(?:公司|单位|办公室|学校|上班的地方)/g, OWN);
+  t = t.reword(/\b(?:my |the )?(?:work(?:place)?|job|office|school|university|uni|campus|jobbet|skolan|mon travail|bureau)\b(?=[\s,.]*(?:$|by|under|within|in|and|with|max|at|less|or|but|for|on|is|no|up|about|\d|,|\.))(?! (?:in|at) (?:the )?[\ue100-\ue1ff])(?<=\b(?:to|from|near|close to|till|fran|nara|de|of) (?:my |the |mon )?(?:work(?:place)?|job|office|school|university|uni|campus|jobbet|skolan|travail|bureau))|(?:我)?(?:公司|单位|办公室|学校)(?=附近|旁边|近|要?\s*\d|不超过|最多|\s*[一二三四五]?十)|(?<=到|去|离|近)(?:我)?(?:的)?(?:公司|单位|办公室|学校|上班的地方)/g, OWN);
   const minutes = (raw: string, words: string, letter?: string) => {
     const centre: Place = { name: place.centre.name, at: place.centre.at, kind: "station" };
     const count = numberOf(raw), mention = letter && new RegExp(P).test(letter) ? at(letter) : undefined, to = mention ? asPlace(mention) : letter && letter !== OWN ? centre : now.goTo ?? centre;
@@ -382,7 +462,10 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   // Named places first: "I work in Kista, 40 minutes at most" is about Kista.
   timed(P);
   timed("(?:city cent(?:er|re)|down ?town|cent(?:er|re)|centrum|市中心|市区)");
-  take(new RegExp(`${goes}(${P})|在(${P})(?:附近)?(?:上班|工作|上学|读书|念书|学习|实习|读研|读博)|(?:去|到)(${P})(?:上班|上学|工作)|(?:公司|单位|学校|办公室|工作)(?:在|是)(${P})|(${P})(?:上班|上学|工作|读书)`), (m, words, { how }) => { const mention = at((m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5])!), to = asPlace(mention); if (how === "no" || how === "drop") return letGo(mention) ? undefined : false; if (!to) return false; goTo(to, words); });
+  take(new RegExp(`${goes}(${P})|在(${P})(?:附近)?(?:上班|工作|上学|读书|念书|学习|实习|读研|读博|上课|(?:读|念|上)(?:小学|初中|高中|中学|大学|幼儿园|幼稚园))|(?:去|到)(${P})(?:上班|上学|工作)|(?:公司|单位|学校|办公室|工作|幼儿园|幼稚园|托儿所|小学|初中|高中|中学|大学|课|上班|上学)就?(?:在|是|位于)(${P})|(${P})(?:上班|上学|工作|读书)`), (m, words, { how }) => { const mention = at((m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5])!), to = asPlace(mention); if (how === "no" || how === "drop") return letGo(mention) ? undefined : false; if (!to) return false; goTo(to, words); if (/ of .*(?:kid|child|daughter|son)/.test(m[0])) aim("family", .7, words); });
+  // An office in a place nobody knows here is no trip that can be measured, and no room at home either.
+  take(`${officeAt} (?:in|at|near|on|by|outside|around) (?!(?:the )?${inTown}\\b)[^,;.!?\\d]*?(?= *(?:$|[,;.!?\\d]|\\b(?:and|but|so|where|we|i|with|max|under|about)\\b))|(?:(?:我|我们|他|她|公司)的?)?办公(?:室|楼|地点)(?:就)?(?:在|位于)(?!家|房间|客厅|卧室|书房|厨房|地下室|阳台|市中心|市区|城里|附近)[^,，。;；!！?？]{1,10}`, () => false);
+  take(officeAt, () => {});
   take(new RegExp(`(?:\\b(?:${near}) (?:the )?)(${P})|(?:靠近|挨着|临近)(${P})(?:的地方)?|(?:离|在)?(${P})(?:附近|旁边|旁|周边|周围|不远|近一?点|近|不(?:要|能|想)?(?:太|很|那么)?远)|(?:别|不要|不能|不想|不)(?:离|距)(${P})(?:太|很|那么)?远`), (m, words, { how }) => {
     const mention = at((m[1] ?? m[2] ?? m[3] ?? m[4])!), to = asPlace(mention); if (how === "drop") { letGo(mention); return; } if (!to) return false; if (how === "no" && !m[4] && !/^not|远$/.test(m[0])) return leaveOut([mention], words); goTo(to, words, how === "soft" ? .5 : 1);
   });
@@ -410,8 +493,8 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   if (areas.length) { const old = must("area"); add({ do: "must", must: { key: "area", names: old?.key === "area" && (also || refusedArea) ? [...new Set([...old.names, ...areas])] : areas, said: areaWords.join(", ") } }); }
 
   /* their own years in the public queue */
-  const turn = "(?:housing |bostads)?(?:queu(?:e|eing|ing)|ko(?:n|tid|poang)?|waiting|wait|line|attente|anciennete|file|espera|cola|antiguedad|lista)", years = "(?:years?|yrs?|ars?|ans?|anos?)", months = "(?:months?|manader|mois|meses)", of_ = "(?:(?:of|in|on|the|a|i|s|for|about|only|just|at most|max|up to) +)*";
-  take(`(?:(?:(?:i|we) (?:have|ve|got)|with|only|just|jag har|vi har|llevo|llevamos|no more than|less than|under|at most|max(?:imum)?|up to|hogst) +)*(${small}) (?:(${years})|${months}) ${of_}${turn}(?: ?(?:time|list|line|of attente|of espera|de espera))?(?: in (?:the )?(?:queue|file|cola|lista))?\\b`
+  const turn = "(?:housing |bostads)?(?:queu(?:e|eing|ing)|ko(?:n|tid|poang)?|waiting|wait|line|attente|anciennete|file|espera|cola|antiguedad|lista)", years = "(?:years?|yrs?|ars?|ans?|annees?|anos?)", months = "(?:months?|manader|mois|meses)", of_ = "(?:(?:of|in|on|the|a|i|s|for|about|only|just|at most|max|up to) +)*";
+  take(`(?:(?:(?:i|we) (?:have|ve|got)|with|only|just|jag har|vi har|llevo|llevamos|no more than|less than|under|at most|max(?:imum)?|up to|hogst) +)*(${small}|zero|cero) (?:(${years})|${months}) ${of_}${turn}(?: ?(?:time|list|line|of attente|of espera|de espera))?(?: in (?:the )?(?:queue|file|cola|lista))?\\b`
     + `|\\b${turn}(?: ?(?:time|list))?(?: (?:is|of|for|ar|pa|en|from|since|under|below|max|at most|no more than|up to))* (${small}) (?:(${years})|${months})\\b|\\b(?:har )?koat(?: i)? (${small}) (?:(ar)|manader)\\b|\\binscrite?s? (?:from|depuis|for) (${small}) (?:(${years})|${months})\\b`
     + `|(?:我|我们|已经|只|才|最多|不超过|不想|愿意)*排(?:队)?(?:时间|了|过|有|是|不超过|最多|大概)*(${small}|半)个?(?:(年)(?:多|半)?|月)(?:了)?(?:的)?队?|(?:有|只有|队龄)(${small}|半)个?(?:(年)|月)(?:的)?(?:排队|轮候|队龄)(?:时间|年数|经验)?`, (m, words) => {
     const k = [1, 3, 5, 7, 9, 11].find(k => m[k] != null); if (k == null) return false;
@@ -419,9 +502,15 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     add({ do: "must", must: { key: "queue", years: Math.round(count / (m[k + 1] ? 1 : 12) * 10) / 10, said: words } });
   });
 
+  const queued = `(?: (?:in|for|with|on|at|to|the|a|any|i|of|public|housing))* ${turn}(?: ?(?:list|line|of attente|of espera))?`;
+  // Somebody who never queued has no years. "No queue" alone is a wish for a home without one.
+  take(`\\b(?:(?:i|we) (?:have )?)?(?:zero|cero) ${years}\\b(?! old)|(?:排(?:队|了)?|队龄)零年`
+    + `|\\b(?:(?:i|we|have|had|ve|am|are|im|did|ne|n|me|suis|sommes|har) )*(?:never|not|no|nunca|jamais|(?:have|had|did|are)nt|aldrig|inte) (?:(?:i|we|am|are|me|nos|he|hemos|estoy|yet|even|ever|been|really|encore|todavia|aun) )*(?:queued|queue?ing|statt i (?:bostads)?kon?|(?:registered|signed up|joined|enrolled|inscrite?s?|inscrit[oa]s?|apuntad[oa]s?|registrad[oa]s?|registrerad|anmald)(?=(?: yet)?(?: *(?:$|[,.;!?])| (?:so|and|or|but|before|anywhere)\\b|${queued})))(?: yet)?(?:${queued})?`
+    + `|(?:我们?)?(?:从来|一直|还|都|也)*没有?(?:去)?(?:排|登记|注册|报名?)过(?:名)?(?:队|号)?|还(?:都)?没有?(?:开始)?(?:去)?(?:排队|登记|注册)`, (_, words) => add({ do: "must", must: { key: "queue", years: 0, said: words } }));
+
   /* rent or buy */
   take(/\b(?:(?:want |looking |like )?to buy|buy(?:ing)?|for sale|purchase|kopa|till salu|acheter|a vendre)\b|买房|购房|想买(?!菜|东西)|买(?!菜|东西)/, (_, __, { how }) => { if (how !== "no" && now.tenure !== "buy") add({ do: "tenure", tenure: "buy" }); });
-  take(/\b(?:(?:want |looking |like )?to rent|for rent|renting|rentals?|hyra|hyreslagenhet(?:er)?|uthyres|a louer|louer|location)\b|租房|出租|想租|租(?!金|约|期)/, (_, __, { how }) => { if (how !== "no" && now.tenure !== "rent") add({ do: "tenure", tenure: "rent" }); });
+  take(/\b(?:(?:want |looking |like )?to rent|for rent|renting|rentals?|hyra|hyreslagenhet(?:er)?|uthyres|a louer|louer|location)\b|租房|出租|想租|(?<![房月])租(?!金|约|期)/, (_, __, { how }) => { if (how !== "no" && now.tenure !== "rent") add({ do: "tenure", tenure: "rent" }); });
 
   /* size and floor */
   const m2 = "(?:m2|sqm|square met(?:er|re)s?|kvm|kvadrat(?:meter)?|metres? carres?|平方米|平米|平方(?!英)|平(?![时均方])|m\\b(?= ?2))", ping = "坪", ft = "(?:sq\\.? ?ft|square f(?:ee|oo)t|sqft|平方英尺|平方尺|平尺|尺)";
@@ -481,7 +570,7 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   take(/\b(?:(tvaa?n?(?! (?:vuxna|personer|barn|av oss|hundar|katter|manader|ar\b|bilar|cyklar))|tvaor|kaksiot?a?)|(trean?|treor|kolmiot?a?)|(fyran?|fyror|neliot?(?! m))|t([1-5])|f([1-5]))\b/, (m, words) => { const n = m[1] ? 2 : m[2] ? 3 : m[3] ? 4 : Number(m[4] ?? m[5]); rooms(place.counts === "rooms" ? n : Math.max(0, n - 1), undefined, words); });
 
   /* who */
-  let adults: number | undefined, children = 0, whole: number | undefined;
+  let adults: number | undefined, children = 0, whole: number | undefined, passing = false; // "my husband works from home" only mentions him
   const kids = "(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|sons?|daughters?|barn|enfants?|(?:小)?(?:孩子?|宝宝|娃)|儿子|女儿)";
   // "Two people and a baby" are three, and "four people, two of them children" are four. With "with" it depends on whether two could have brought them.
   const plus = new RegExp(`(?:(${small}) (?:of us|people|persons?|personer)|我们(${small})(?:个人|个|人)?|(${small})个人) *,? *(and|plus|och|with|med|\\+|&|带着?|和|跟|加上?|还有) *(?:(?:our|my|the|an?|one|ett|${small}|[一二两三四五\\d]个) *)*(?:(?:small|little|young|sma) )?${kids}`).exec(t.text);
@@ -489,11 +578,14 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   take(`(${small})大(${small})小`, m => { adults = numberOf(m[1]); children = numberOf(m[2]) ?? 0; aim("family", .8, m[0]); });
   take(`(?:(?:for |we are |there are |there will be |vi ar |我们)*(?:the )?)?(?:(${small}|an?|en) (?:adults?|grown ?ups?|vuxna?|adultes?|adult[oa]s?)\\b|(${small})(?:个|名|位)?(?:大人|成年?人))`, m => { adults = numberOf((m[1] ?? m[2])!) ?? 1; });
   take(`(?:a )?family of (${small})|famille de (${small})|(?:一家|全家|我们)?(${small})口(?!子)(?:人|之家)?|(?:for |we are |there are |there will be |it s |its |vi ar |nous sommes |我们)?(?:the )?(${small}) (?:of us|people|persons?|personer|personnes)|(?:我们|住)(${small})(?!\\s*个?(?:月|年|天|周|星期|礼拜|小时|分钟))个?人?(?:住)?|(?<![第])(${small})个人(?:住)?|(${small})人(?:住|合租)`, m => { whole = numberOf((m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7])!); });
-  take(/\b(?:(?:me and |with |and )?my (?:girlfriend|boyfriend|wife|husband|partner|spouse|fiancee?|roommate|friend|sister|brother|mom|mum|dad)|(?:as )?a couple(?! of)|for two|with a (?:roommate|friend)|ett par|min (?:sambo|flickvan|pojkvan|fru|man)|ma (?:copine|femme)|mon (?:copain|mari)|en couple)\b|(?:我)?(?:和|跟|与)(?:我)?(?:的)?(?:女朋友|男朋友|女友|男友|老婆|老公|太太|先生|妻子|丈夫|对象|伴侣|另一半|室友|朋友|爱人|家人)|夫妻(?:俩|两)?|情侣|两口子|小两口|我们俩|我们两/, () => { adults = 2; });
+  take(/\b(?:(?:me and |with |and )?my (?:girlfriend|boyfriend|wife|husband|partner|spouse|fiancee?|roommate|friend|sister|brother|mom|mum|dad)|(?:as )?a couple(?! of)|for two|with a (?:roommate|friend)|ett par|min (?:sambo|flickvan|pojkvan|fru|man)|ma (?:copine|femme)|mon (?:copain|mari)|en couple)\b|(?:我)?(?:和|跟|与)(?:我)?(?:的)?(?:女朋友|男朋友|女友|男友|老婆|老公|太太|先生|妻子|丈夫|对象|伴侣|另一半|室友|朋友|爱人|家人)|夫妻(?:俩|两)?|情侣|两口子|小两口|我们俩|我们两/, m => {
+    const left = t.text.slice(0, m.index), right = t.text.slice(m.index! + m[0].length); if (parting[0].test(left) && !/^with/.test(m[0]) || parting[1].test(left) || parting[2].test(right)) return;
+    adults = 2; passing = /^(?:my|min|ma|mon) /.test(m[0]) && !(!lost.length && /(?:^|[,.;!?]) *$/.test(left) && /^(?: and (?:i|me))? *(?:$|[,.;!?])/.test(right)) && !/\b(?:just|only|for|with)(?: \w+)? $/.test(left) || /^ *(?:both\b|都)/.test(right);
+  });
   take(/\b(?:(?:i )?live alone|living alone|by myself|on my own|just (?:for )?me|only me|(?:for|just) one(?= *(?:$|[,.;]|person|adult))|alone|im single|ensam|bor sjalv|seule?)\b|一个人(?:住)?|就我自己|我自己(?:住)?|自己(?:一个人)?住|独居|单身|就我一个/, () => { adults ??= 1; });
   take(`(?:(?:have|with|and|har|avec|plus) )?(${small}|an?|en|ett|une?)\\s+(?:(?:small|young|little|teenage|sma) )?(kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|sons?|daughters?|barn|enfants?)\\b|(?:有|带|养|和|跟)?(?:着)?(${small})个(?:小)?(?:孩子?|宝宝|娃|儿子|女儿)|(?:带|有|生了)(?:着|了)?个(?:小)?(?:孩子?|宝宝|娃)|(?:孩子|小孩)(${small})个`, (m, words) => { children += numberOf(m[1] ?? m[3] ?? m[4] ?? "one") ?? 1; aim("family", .8, words); });
   if (whole != null && children && added) whole += children;
-  else if (whole == null && children) whole = (adults ?? (/\bwe\b|\bour\b|我们/.test(t.text) ? 2 : 1)) + children; else whole ??= adults;
+  else if (whole == null && children) whole = (adults ?? (/\bwe\b|\bour\b|我们/.test(t.text) ? 2 : 1)) + children; else whole ??= passing && (now.people ?? 0) > 2 ? undefined : adults;
   if (whole && whole <= 12) add({ do: "people", count: whole });
   const belongs = new Set(now.belongsTo), join = (group: Access["only"][number], how: Manner) => how === "no" || how === "drop" ? belongs.delete(group) : belongs.add(group);
   for (const { group, re } of groups) take(re, (_, __, { how }) => { join(group, how); });
@@ -517,6 +609,10 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     }
     if (year && (place.id !== market.id || homes?.some(h => h.access.income?.length))) add({ do: "income", year }); else if (year || earnings.length) steps.push(forgetting[lang]);
   }
+  // What they pay today is a story too. A limit in the same breath, "9000 now, max 11 000", stays to be read.
+  const roughly = "(?:(?:is|are|of|around|about|roughly|only|just) )*";
+  take(`\\b(?:${today},? (?:(?:i|we|jag|vi) ${paying}|paying|pago|pagamos)|(?:i|we|jag|vi) ${today} ${paying}|(?<!\\b(?:can|could|will|would|should|shall|may) )(?:i|we|jag|vi) ${paying} ${today}|(?:(?:my|our|the) )?(?:current|present) rent|(?:(?:my|our|the) )?rent (?:actuel|actual|${today})|(?:my|our) rent (?:is|are) ${today}) ${roughly}${money_}(?! *(?:or less|max|at most))|(?<!\\b(?:can|could|will|would|should|shall|may) )\\b(?:(?:i|we|jag|vi) ${paying}|pago|pagamos|(?:my|our) rent) ${roughly}${money_},? ${today}\\b`
+    + `|(?:${todayZh}(?:我们?|的|每个?月|一个月|是|就|都|还|要)*(?:付|交|花|房租|租金|月租金?)|(?:房租|租金|月租金?)${todayZh})(?:是|要|付|交|花|每个?月|一个月|大概|大约|差不多|[:：])*${money_}(?! *(?:以内|以下|之内|内|封顶|最多))`, () => false);
   const spent = about ? costOf(about, place, now.goTo).total : undefined, current = now.budget?.amount;
   const budget = (value: number, words: string) => add({ do: "budget", amount: Math.round(value), said: words });
   take(/\b(?:no (?:budget|price|money) limit|money (?:is no object|doesnt matter)|(?:forget|ignore|drop|remove) (?:the |my )?(?:budget|price|rent)|(?:any|whatever) (?:price|budget)|(?:the )?(?:budget|price|rent) (?:doesnt matter|is flexible|does not matter|is not important))\b|(?:不限|(?:不用|不要|不必|别|不)管|不考虑)(?:预算|价格|价钱|租金)|(?:预算|价格|价钱|租金)(?:不限|无所谓|不重要|不是问题|随意)|钱不是问题|(?:没有|没|不设)预算(?:限制|上限)?/, () => add({ do: "budget", amount: null, said: "" }));
@@ -532,7 +628,7 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     budget(base + sign * by, words);
   };
   take(`(?:raise|increase|up|add|hoj) (?:it |my |the |budget |budgeten )*(?:by|with|another|med)?\\s*${money_}(?: more)?`, step(1));
-  take(`(?:预算|再)?(?:可以)?(?:再)?(?:加|(?<!最|至|差不)多|涨|提高|增加|调高|多花|多付)(?!到|至)(?:个)?\\s*${money_}`, step(1));
+  take(`(?:预算|再)?(?:可以)?(?:再)?(?:加|(?<!最|至|差不)多(?:花|付)?|涨|提高|增加|调高)(?!到|至)(?:个)?\\s*${money_}`, step(1));
   take(`${money_}\\s*(?:more|extra)\\b`, step(1));
   take(`(?:便宜|减|少|降)(?!到|至)(?:个)?\\s*${money_}`, step(-1));
   take(`(?:lower|decrease|reduce|cut) (?:it |my |the |budget )*by\\s*${money_}|${money_}\\s*(?:cheaper|less(?! than)|billigare)\\b`, (m, words) => step(-1)(m[2] ? m : Object.assign([...m], { 1: m[5], 2: m[6], 3: m[7], 4: m[8] }) as unknown as RegExpMatchArray, words));
@@ -551,7 +647,7 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     const base = spent != null ? Math.min(spent, current ?? Infinity) : current;
     if (base) budget(nice(base * .9), words); else aim("value", .8, words);
   };
-  take(/\b(?:(?:a (?:bit|little) |much |something |anything |even )?(?:cheaper|less expensive|billigare|moins cher|halvempi)(?: (?:ones?|options?|please|than this(?: one)?))?|(?:thats |its |this (?:one )?is |way |much |still )?(?:too|so) (?:expensive|pricey|much(?: money)?)|(?:too )?expensive|for dyrt?|trop cher|cant afford (?:it|this|that)|(?:cant|cannot|can not) (?:pay|spend|afford) (?:that|so|as|this) much|over (?:my |our )?budget|(?:lower|reduce|decrease) (?:the |my )?(?:budget|price|rent))\b|(?:再|更|稍微)?便宜(?:一?点儿?|一?些)(?:的)?|更便宜(?:的)?|(?:这(?:个|套)?)?(?:还是)?(?:太|有点|有些)贵(?:了)?|贵了|超(?:出)?预算(?:了)?|(?:预算)?(?:降|低)一?点/, (_, words) => less(words));
+  take(/\b(?:(?:a (?:bit|little) |much |something |anything |even )?(?:cheaper|less expensive|billigare|moins cher|halvempi)(?: (?:ones?|options?|please|than this(?: one)?))?|(?:thats |its |this (?:one )?is |way |much |still )?(?:too|so) (?:expensive|pricey|much(?: money)?)|(?:too )?expensive|for dyrt?|trop cher|cant afford (?:it|this|that)|(?:cant|cannot|can not) (?:pay|spend|afford) (?:that|so|as|this) much|over (?:my |our )?budget|(?:lower|reduce|decrease) (?:the |my )?(?:budget|price|rent))\b|(?:再|更|稍微)?便宜(?:一?点儿?|一?些)(?:的)?|更便宜(?:的)?|(?:这(?:个|套)?)?(?:还是)?(?:太|有点|有些)贵(?:了)?|贵了|超(?:出)?预算(?:了)?|(?:预算)?(?:降|低)一?点/, (m, words) => /cheap|less exp|billig|moins|halvem|便宜/.test(m[0]) && (weighed[0].test(t.text.slice(0, m.index)) || weighed[1].test(t.text.slice(m.index! + m[0].length))) ? false : less(words));
   take(/\b(?:(?:i |we )?(?:can|could) (?:pay|spend|go|afford|stretch)(?: (?:a )?(?:bit|little))?(?: (?:more|higher|further|up))|(?:can |could )?stretch(?: it)?(?: a (?:bit|little))?|(?:raise|increase|up) (?:the |my |our )?budget(?: a (?:bit|little))?|spend (?:a (?:bit|little) )?more|hoj budgeten)\b|(?:把)?预算(?:可以)?(?:再)?(?:高|加|多|拉高|调高|提高|增加|放宽)(?:一?点|一?些)?|(?:拉高|调高|提高|增加|放宽)(?:一?点|一?些)?预算|(?:贵|多花)(?:一?点|一?些)(?:也|都)?(?:行|可以|没关系)|可以(?:再)?(?:多花|多付|贵|多|加|高)(?:一?点|一?些)/, (_, words, { how }) => { if (how === "no") return; if (!now.budget) return false; budget(nice(now.budget.amount * 1.1), words); });
 
   /* this home, and more or less of what is already there */

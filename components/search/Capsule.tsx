@@ -50,10 +50,12 @@ export function Capsule() {
   const send = () => { const words = text; setText(""); setTab("talk"); void say(words); };
   const row = useCallback((node: HTMLDivElement | null) => { if (!node) return; const seen = new ResizeObserver(() => setWidth(node.offsetWidth)); seen.observe(node); setWidth(node.offsetWidth); return () => seen.disconnect(); }, []);
 
-  // An answer that was read in the open panel does not come up again when it closes.
-  useEffect(() => { if (open && answer) setHidden(answer.id); }, [open, answer]);
-  // If the panel or card closes while the final answer is still revealing, settle so phase never stalls.
-  useEffect(() => { if (!open && phase === "answering" && (hidden === answer?.id || earlier)) settle(); }, [open, phase, hidden, answer, earlier, settle]);
+  // An answer that was read to its end in the open panel does not come up again when it closes.
+  useEffect(() => { if (open && answer && phase === "resting") setHidden(answer.id); }, [open, answer, phase]);
+  // An answer that nobody sees being written out is done at once, or the phase would never end.
+  useEffect(() => { if (phase === "answering" && (!answer?.live || !open && (hidden === answer.id || earlier))) settle(); }, [open, phase, hidden, answer, earlier, settle]);
+  // Opening a home folds a whole answer away. One that is still being written stays, and so does one that comes while a home is open.
+  useEffect(() => { if (home && answer && phase !== "telling") { settle(); setHidden(answer.id); } }, [home?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // On a phone the keyboard would cover half of the panel, so there it waits for a tap on the field.
   useEffect(() => { if (open && matchMedia("(pointer: fine)").matches) field.current?.focus(); }, [open]);
   // Start typing anywhere and the words land here.
@@ -78,8 +80,8 @@ export function Capsule() {
   }, [answer, hidden, open, settle]);
   if (!version) return null;
 
-  // On a phone two conditions fit when they are short and the screen is not ultra-narrow. Otherwise one stands whole, and the rest is a number.
-  const letters = [...shown.slice(0, 2).map(c => c.label).join("")].reduce((n, letter) => n + (letter > "\u2e80" ? 1.8 : 1), 0), fits = room.width < 340 || letters > 16 ? 1 : 2;
+  // On a phone two conditions fit when they are short, on the narrowest only one. The rest is a number.
+  const letters = [...shown.slice(0, 2).map(c => c.label).join("")].reduce((n, letter) => n + (letter > "\u2e80" ? 1.8 : 1), 0), fits = room.width < 330 || letters > 16 ? 1 : 2;
   const first = shown.slice(0, 4), more = shown.length - first.length, reading = phase === "reading", grown = origin.current;
   const size = open ? { width: room.width, height: room.height, borderRadius: 28 } : { width: width || 320, height: HEIGHT, borderRadius: HEIGHT / 2 };
   return <>
@@ -102,7 +104,7 @@ export function Capsule() {
           <div className={cx("flex h-14 shrink-0 items-center px-3 md:hidden")}>
             <SegmentedControl aria-label={t.capsule.label} selectedKeys={[tab]} onSelectionChange={keys => { const next = [...keys][0]; if (next) setTab(next as typeof tab); }}><SegmentedControlItem id="talk">{t.capsule.talk}</SegmentedControlItem><SegmentedControlItem id="rules">{t.capsule.rules}</SegmentedControlItem></SegmentedControl>
           </div>
-          <Button variant="ghost" size="small" iconOnly leadingIcon={RiArrowDownSLine} aria-label={t.capsule.close} className="absolute end-3 top-3 z-10 rounded-full bg-transparent" onClick={close}/>
+          <Button variant="ghost" size="small" iconOnly leadingIcon={RiArrowDownSLine} aria-label={t.capsule.close} className="absolute end-5 top-3 z-10 rounded-full bg-background-primary-default md:end-6 md:top-4.5" onClick={close}/>
           <div className="min-h-0 flex-1 md:grid md:grid-cols-[minmax(0,1fr)_360px]">
             <div className={cx("relative h-full min-h-0", tab !== "talk" && "max-md:hidden")}><section aria-label={t.capsule.talk} onScroll={talk.onScroll} className="h-full overflow-y-auto overscroll-contain p-5 max-md:pt-2 md:p-6"><Conversation/></section><ScrollFade progress={talk.progress}/></div>
             <div className={cx("relative h-full min-h-0 md:border-s md:border-separator-border", tab !== "rules" && "max-md:hidden")}><section aria-label={t.capsule.rules} inert={reading} onScroll={rules.onScroll} className={cx("h-full overflow-y-auto overscroll-contain p-5 max-md:pt-2 md:p-6", pending?.hand && "pb-20 md:pb-20")}><Conditions/></section><ScrollFade progress={rules.progress}/>
@@ -117,7 +119,7 @@ export function Capsule() {
             : <div key={pending ? "pending" : "resting"} className="condense flex h-13 max-w-full items-center gap-1 p-1.5">
               <button ref={opener} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-label={t.capsule.open(t.list(shown.map(c => c.label)) || t.capsule.everything, count)}
                 className="flex h-full min-w-0 cursor-pointer items-center gap-3 rounded-full ps-3.5 pe-2.5 text-body-regular text-text-secondary outline-none transition-colors duration-150 hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-                <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">{first.map((chip, i) => <span key={chip.id} className={cx("flex items-center gap-2", i ? "min-w-0" : "shrink-0", i >= fits && "hidden sm:flex")}>{i > 0 && <span aria-hidden className="size-[3px] shrink-0 rounded-full bg-foreground-icon-quaternary"/>}<span className={cx("truncate text-text-primary", chip.kind === "budget" && "text-body-medium tabular-nums")}>{chip.label}</span></span>)}
+                <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">{first.map((chip, i) => <span key={chip.id} className={cx("flex items-center gap-2", i || fits === 1 ? "min-w-0" : "shrink-0", !i && "sm:shrink-0", i >= fits && "hidden sm:flex")}>{i > 0 && <span aria-hidden className="size-[3px] shrink-0 rounded-full bg-foreground-icon-quaternary"/>}<span className={cx("truncate text-text-primary", chip.kind === "budget" && "text-body-medium tabular-nums")}>{chip.label}</span></span>)}
                   {!shown.length && <span className="text-text-primary">{t.capsule.more}</span>}{more > 0 && <span className="hidden shrink-0 sm:inline">+{more}</span>}{shown.length > fits && <span className="shrink-0 sm:hidden">+{shown.length - fits}</span>}</span>
                 {!pending && <span className="shrink-0 border-s border-separator-border ps-3 tabular-nums">{t.homes(count)}</span>}
               </button>

@@ -81,6 +81,35 @@ export function changesFrom(raw: any, { market, homes }: MarketData): Change[] {
   });
 }
 
+const rooms = /房|室|居|bed|rooms?\b|pièces?|chambres?|habitacion|dormitorio|cuartos?/giu;
+const counted: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, second: 2, third: 3, fourth: 4, deuxième: 2, troisième: 3, segundo: 2, segunda: 2, tercer: 3, tercera: 3 };
+const pieces = (text: string) => [...text.normalize("NFKC").toLowerCase().matchAll(/[\u3400-\u9fff]+|[\p{L}\d]+/gu)].flatMap(([word]) => /[\u3400-\u9fff]/.test(word) && word.length > 2 ? Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2)) : [word]);
+/** Whether words that are given as somebody's own are in the main theirs. A wish with an invented reason is an invented wish. */
+export function quotes(said: string, own: string) { const all = pieces(said), low = own.normalize("NFKC").toLowerCase(); return all.length > 0 && all.filter(piece => low.includes(piece)).length / all.length >= .6; }
+/** Words with which somebody says that stairs are not possible for them. */
+const upstairs = /lift|elevator|hiss|ascen|step.?free|stairs|wheelchair|walker|crutch|电梯|電梯|无障碍|無障礙|楼梯|樓梯|轮椅|輪椅|拐杖|腿脚|escal|roulant|béquille|rampe|marches|ruedas|muletas/i;
+/**
+ * Whether a hard limit comes from the person. A limit takes homes away, so a number in it has to be one they said, give
+ * or take the living room that some places count and others do not. What only follows from their life is a wish.
+ */
+export function saidSo(change: Change, own: string): boolean {
+  if (change.do === "aim") return quotes(change.aim.said, own);
+  if (change.do !== "must" && change.do !== "budget") return true;
+  const spelled = (text: string) => [...numbersIn(text), ...[...text.toLowerCase().matchAll(/[一二两兩三四五六]|\p{Script=Latin}+/gu)].flatMap(m => counted[m[0]] ?? [])];
+  const said = spelled(own), has = (n: number | undefined, off = 0, among = said) => n == null || among.some(s => Math.abs(s - n) <= off + n * 1e-6);
+  if (change.do === "budget") return has(change.amount);
+  const { must } = change;
+  switch (must.key) {
+    case "rooms": { const counts = [...own.matchAll(rooms)].flatMap(m => spelled(own.slice(Math.max(0, m.index - 12), m.index + m[0].length))); return has(must.min, 1, counts) && has(must.max, 1, counts); }
+    case "size": return said.some(s => Math.abs(s - must.min) <= 1 || Math.abs(s * .0929 - must.min) <= 1);
+    case "floor": return has(must.min, 1);
+    case "queue": return has(must.years) || must.years === 0 && /z[eé]ro|cero|never|jamais|nunca|[没沒][有]?排|[没沒](?:有)?(?:登记|登記|报名|報名|注册|註冊)/i.test(own);
+    case "commute": return has(must.minutes) || /小时|小時|hours?\b|heures?\b|horas?\b/i.test(own) && has(must.minutes / 60);
+    case "feature": return must.feature !== "lift" && must.feature !== "accessible" || upstairs.test(own);
+    default: return true;
+  }
+}
+
 /* ---------------------------------------------------------------- the words of the model */
 
 const some: Record<string, number> = { dozen: 12, half: .5, twice: 2, double: 2, triple: 3, douzaine: 12, moitie: .5, demi: .5, docena: 12, mitad: .5, medio: .5, media: .5, doble: 2, million: 1e6, millions: 1e6, millones: 1e6 };
@@ -102,7 +131,64 @@ export function sound(text: string, given: string, lang?: Lang) {
   // Chinese in the other script reads like somebody else's product.
   if (lang && isChinese(lang) && hasChinese(text) && (scriptOf(text) ?? lang) !== lang) return false;
   if (/[?？]["”’」』»)）]*\s*$/.test(text)) return true;
+  // "A dozen or so minutes" is a number too, and nobody gave it.
+  if (/[十百][几幾多][^一-龥]{0,2}(?:分|小时|小時|公里|米|公尺|平|套|間|间|年|欧|歐|美|加|克)|[几幾][十百千]/.test(text)) return false;
   const allowed = [1, 2, 3, ...numbersIn(given)]; if (numbersIn(text).some(n => !allowed.some(a => near(n, a)))) return false;
   const known = given.toLowerCase();
   return [...text.matchAll(/(?<=[\p{L}\d,’')]\s)\p{Lu}[\p{L}]{2,}/gu)].every(m => harmless.test(m[0]) || known.includes(m[0].toLowerCase()));
+}
+
+/** Words that turn from the home just named to another one, or to several. */
+const elsewhere = /另|其他|其它|第[二三][套间間]|前者|后者|後者|刚才|剛才|[两兩三]套|[两兩三][间間](?!房)|\b(?:others?|another|the second|the third|both|former|latter|(?:the|these) two|autres?|les deux|ces deux|(?:la|le) (?:seconde?|première|premier|deuxième)|ce(?:lle|lui)-ci|otr[ao]s?|la (?:segunda|tercera|primera)|ambas|(?:las|estas) dos)\b/iu;
+const digits = String.raw`(?<![\p{L}\d])(?:\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?!\d)`, amount = new RegExp(String.raw`[$€]\s?${digits}|${digits}\s?[k万千]?\s?(?:[$€]|(?:kr|sek|cad|usd|eur|euros?|couronnes?|coronas?|kronor|dollars?|dólares)\b|克朗|欧元|歐元|加元|美元)`, "giu");
+/** The sums of money in a text. "270 sq ft" is in the facts, and "$270 less" still is not. */
+const sums = (text: string) => [...text.normalize("NFKC").matchAll(amount)].flatMap(m => numbersIn(m[0].replace(/[$€]/g, " ")));
+/** What a sentence says about the last day, in days from today. */
+const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|\btoday\b|aujourd[’']hui|\bhoy\b/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
+const noStairs = /(?:不用|不必|无需|無需|不需要|没有|沒有|免)(?:再)?(?:爬|走)?[楼樓]梯|no stairs|without (?:any )?stairs|sans escaliers?|pas d[’']escaliers?|sin escaleras/i, inFloors = /[一二两兩三四五六七八九十\d]\s?[楼樓](?![梯上下层層])/;
+const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|\bcheap(?:er|est)\b|(?:moins|plus) ch(?:er|ère)|más barat[ao]|\blowest\b/i;
+/** A comparison of prices without a number in it cannot be checked, so it is only fine with both figures next to it. */
+export const comparesBlindly = (text: string) => compared.test(text) && sums(text).length < 2;
+const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
+/**
+ * Keeps what was given apart by home, so that a queue, a price or a street of one home is never told about another one.
+ * `note` takes everything the model gets. `holds` checks a sentence against the home it is about: the one it names, or
+ * else the one named last in the same answer.
+ */
+export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined) {
+  const names = new Map(homes.map(h => [h.id, plain(h.title)])), titles = [...new Set(names.values())], about = new Map<string, string>();
+  let common = "", all = "", person = "";
+  const add = (title: string, text: string) => about.set(title, `${about.get(title) ?? ""}\n${text}`);
+  /** The homes a text names, in full or by the street alone when that street is among those the model got. */
+  const named = (text: string) => {
+    const low = plain(text), whole = titles.filter(t => { const at = low.indexOf(t); return at >= 0 && !/^[\p{L}\d]/u.test(low.slice(at + t.length)); });
+    return whole.length ? whole : [...about.keys()].filter(t => { const street = t.replace(/\s+\d.*$/, ""); return street.length > 4 && low.includes(street); });
+  };
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) add(title, JSON.stringify(value)); else Object.values(value).forEach(walk); }
+    else if (typeof value === "string") { let last: string[] = []; for (const part of value.split(/(?<=[。！？!?\n])|(?<=[.])\s/)) { const here = named(part); if (here.length) last = here; if (last.length) for (const title of last) add(title, part); else common += `\n${part}`; } }
+    else if (value != null) common += `\n${value}`;
+  };
+  return {
+    note(value: unknown) { all += `\n${typeof value === "string" ? value : JSON.stringify(value)}`; walk(value); },
+    /** What the person said. They may name any number, and it can be said back to them. */
+    heard(text: string) { person += `\n${text}`; all += `\n${text}`; common += `\n${text}`; },
+    /** A check for one answer, sentence after sentence. `home` ties it to one home from the start. */
+    reader(home?: Home) {
+      let last = home ? [names.get(home.id)!] : [];
+      const from = (titles: string[]) => [common, ...titles.map(t => `${t}\n${about.get(t) ?? ""}`)].join("\n");
+      const holds = (text: string, source: string) => sound(text, source, lang) && sums(text).every(sum => [...sums(source), ...numbersIn(person)].some(given => near(sum, given)));
+      return (text: string) => {
+        const here = named(text), who = here.length ? here : last, several = elsewhere.test(text) || here.some(t => !about.has(t));
+        // Without a name it speaks about homes in general or about one of them. Then all its numbers have to come from the same place, so that no range is made up out of several homes.
+        const ok = several ? holds(text, all) : who.length ? holds(text, from(who)) : holds(text, common) || [...about.keys()].some(t => holds(text, from([t])));
+        if (!ok || /[?？]["”’」』»)）]*\s*$/.test(text)) return ok;
+        const them = who.length && !several ? homes.filter(h => who.includes(names.get(h.id)!)) : [], day = closing.test(text) ? dayWords.findLast(([word]) => word.test(text))?.[1] : undefined;
+        if (comparesBlindly(text)) return false;
+        if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
+        if (here.length) last = here; return true;
+      };
+    },
+  };
 }

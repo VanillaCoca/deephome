@@ -1,7 +1,7 @@
 /** Numbers as people write them: "12 000", "12k", "2,500", "1.2万", "一万二", "两千五". */
 const digit: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 俩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const words: Record<string, number> = {
-  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  zero: 0, cero: 0, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   en: 1, ett: 1, tva: 2, tre: 3, fyra: 4, fem: 5, sex: 6, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5,
 };
 export const small = "(?:\\d+(?:[.,]\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|tva|tre|fyra|fem|deux|trois|quatre|cinq|[一二两俩三四五六七八九十]+)";

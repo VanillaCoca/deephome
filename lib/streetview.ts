@@ -1,26 +1,15 @@
 import type { Home } from "@/src/engine/types";
+import { isChinese, numbers, type Lang } from "@/src/i18n";
 
 /**
- * Builds a Google Maps Embed API (`streetview` mode) URL when `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set.
- * Uses a verified `panoId` and `heading` when available, otherwise falls back to the home's coordinates.
- * Returns undefined when no key or location is available so the interface renders no broken frame.
+ * The address of Google's Street View frame for a home, or nothing without a key. It needs a panorama that was checked to
+ * show the building: from coordinates alone Google takes the nearest road, which can be the wrong one. The home's position
+ * goes along, because Google renames panoramas and then looks there.
  */
-export function streetViewEmbedUrl(
-  home: Pick<Home, "at" | "streetView">,
-  key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY,
-): string | undefined {
-  const trimmed = key?.trim();
-  if (!trimmed) return undefined;
-  const params = new URLSearchParams({ key: trimmed, fov: "85" });
-  if (home.streetView?.panoId) {
-    params.set("pano", home.streetView.panoId);
-    if (typeof home.streetView.heading === "number" && Number.isFinite(home.streetView.heading)) {
-      params.set("heading", String(Math.round(((home.streetView.heading % 360) + 360) % 360)));
-    }
-  } else if (home.at) {
-    params.set("location", `${home.at[0].toFixed(5)},${home.at[1].toFixed(5)}`);
-  } else {
-    return undefined;
-  }
-  return `https://www.google.com/maps/embed/v1/streetview?${params.toString()}`;
+export function streetViewEmbedUrl({ at, streetView }: Pick<Home, "at" | "streetView">, lang: Lang, key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY): string | undefined {
+  if (!key?.trim() || !streetView?.panoId) return undefined;
+  const { panoId, heading } = streetView, params = new URLSearchParams({ key: key.trim(), pano: panoId, fov: "85", language: isChinese(lang) ? numbers[lang] : lang });
+  if (at) params.set("location", at.map(n => n.toFixed(5)).join());
+  if (Number.isFinite(heading)) params.set("heading", String(Math.round((heading! % 360 + 360) % 360)));
+  return `https://www.google.com/maps/embed/v1/streetview?${params}`;
 }

@@ -98,10 +98,12 @@ station = (?:estacion(?:es)?|paradas?|boca)(?: de(?:l)? (?:metro|tren|bus|autobu
 commute = trayectos?|desplazamientos?|tiempo de (?:viaje|trayecto)|viaje
 to = para (?:ir|llegar) (?:a|al|hasta)
 i dont work = (?:(?:yo|nosotros) )?(?:ya )?no (?:trabaj(?:o|amos)|estudi(?:o|amos))
-i work = (?:(?:yo|y|que|nosotros) )*(?:trabaj(?:o|amos|ando)|curro)(?! (?:desde|en) casa)
+i work = (?:(?:yo|y|que|nosotros) )*(?:trabaj(?:o|amos|ando|an?)|curro)(?! (?:desde|en) casa)
+study = (?:va|van|voy|vamos|ir) (?:al?|a la) (?:colegio|cole|escuela|instituto|guarderia|clase)(?= en )
+classes = clases?(?= (?:es|son|esta|estan|en) )
 i study = (?:(?:yo|y|que|nosotros) )*(?:estudi(?:o|amos|ando|are)(?= en )|voy a (?:la )?(?:clase|universidad)(?= en ))
 live = vivir|mudar(?:me|nos)|alojar(?:me|nos)
-home office = (?:(?:un|una|para|hacer) )*(?:teletrabaj(?:o|ar|amos)|despachos?|escritorio|oficina en casa|(?:espacio|sitio|zona|rincon|habitacion|cuarto|lugar) (?:para|de) (?:trabajar|trabajo|estudio|estudiar))|trabaj(?:o|ar|amos|ando) (?:mucho )?(?:desde|en) casa
+home office = (?:(?:un|una|para|hacer) )*(?:teletrabaj(?:o|ar|amos|an?|ando)|despachos?|escritorio|oficina en casa|(?:espacio|sitio|zona|rincon|habitacion|cuarto|lugar) (?:para|de) (?:trabajar|trabajo|estudio|estudiar))|trabaj(?:o|ar|amos|ando|an?) (?:mucho )?(?:desde|en) casa
 from my office = (?:del|de mi|de la|de nuestra|de nuestro) (?:oficina|trabajo|curro)
 to my office = (?:hasta |a |al )(?:(?:el|mi|la|nuestra|nuestro) )?(?:oficina|trabajo|curro)
 my office = (?:mi|la|nuestra|el|nuestro) (?:oficina|trabajo|curro)|oficina|trabajo
@@ -236,7 +238,7 @@ from = desde|entre(?= ?\d)
 to = a(?= ?\d)
 in = en|dentro de
 at = a|al
-is = es|esta|sea|este
+is = (?:se encuentra|queda)(?= en )|es|esta|sea|este
 are = son|estan
 that = que
 the = el|la|los|las|lo

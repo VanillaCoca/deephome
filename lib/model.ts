@@ -1,14 +1,15 @@
 import { cookies, headers } from "next/headers";
 import { hasBedrockKey } from "@/src/web/bedrock";
 import { createClient } from "@/lib/supabase/server";
+import { within } from "@/lib/supabase/within";
 
 /** Answers of the model cost money. While LLM_REQUIRES_AUTH is "true" only signed-in people get them, and everyone else gets the engine. */
 const membersOnly = () => process.env.LLM_REQUIRES_AUTH === "true";
 async function member() {
   try {
-    // Skip contacting Supabase when the request carries no session cookie.
+    // Without a session cookie nobody is signed in, and there is nothing to ask the accounts.
     if (!(await cookies()).getAll().some(c => c.name.startsWith("sb-"))) return undefined;
-    return (await (await createClient())?.auth.getUser())?.data.user?.id;
+    return (await within((await createClient())?.auth.getUser()))?.data.user?.id;
   } catch { return undefined; }
 }
 

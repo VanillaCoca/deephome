@@ -5,9 +5,12 @@ import { AgentThinking } from "@/components/application/agent-thinking/agent-thi
 import { LogRow, useLogMotion } from "@/components/application/agent-log/agent-log";
 import { StreamText } from "@/components/beautiful/StreamText";
 import { Button } from "@/components/base/buttons/button";
+import { priceLine } from "@/components/pages/facts";
 import { useText } from "@/components/preferences/Language";
-import { homeFacts, money } from "@/src/engine";
+import { givenOut, homeFacts, money } from "@/src/engine";
+import type { Home, Plans } from "@/src/engine/types";
 import { cx } from "@/utils/cx";
+import { hasPhoto, NoPicture, Photo } from "./Photo";
 import { PlanOf, long } from "./Stage";
 import { usePanel, usePlans, useSearch, useTalk, type Result, type Turn } from "./store";
 
@@ -17,15 +20,17 @@ export function Offers({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   if (!turn.reply.offers.length || turn.draft !== draft || phase === "reading") return null;
   return <div className="mt-3 flex flex-wrap gap-2">{turn.reply.offers.map(offer => <Button key={offer.label} variant="secondary" size="small" className={cx("condense min-h-8", long)} onClick={() => void say(offer.label, offer.changes)}>{offer.label}</Button>)}</div>;
 }
+const pictured = (home: Home) => Boolean(home.plan) || hasPhoto(home);
+const Thumb = ({ home, plans }: { home: Home; plans?: Plans }) => <Photo home={home} size="small">{home.plan ? <PlanOf home={home} plans={plans} view={110}/> : <NoPicture/>}</Photo>;
 /** The homes the adviser stands behind, each with its reason in terms of what somebody said. */
 export function Suggestions({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   const { place, openHome } = useSearch(), { draftPlace, drafted } = useTalk(), { setOpen } = usePanel(), t = useText(), here = [draftPlace, place].find(p => p?.market.id === turn.market), plans = usePlans(here?.market.id ?? turn.market!);
   const homes = turn.advice?.homes.flatMap(({ id, why }) => { const home = here?.byId.get(id); return home ? [{ home, why }] : []; }) ?? []; if (!homes.length) return null;
-  return <ul className="mt-3 grid gap-2">{homes.map(({ home, why }) => { const cost = drafted?.ranked.find(r => r.id === home.id)?.cost.total ?? home.price; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
+  return <ul className="mt-3 grid grid-cols-1 gap-2">{homes.map(({ home, why }) => { const cost = drafted?.ranked.find(r => r.id === home.id)?.cost.total ?? home.price; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
     className="condense flex w-full cursor-pointer items-start gap-3 rounded-[20px] border border-border-button-default bg-background-primary-default p-2 pe-3.5 text-start outline-none transition-colors duration-150 hover:border-border-button-active focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-    {home.plan && <span className="size-16 shrink-0 overflow-hidden rounded-xl border border-separator-border"><PlanOf home={home} plans={plans} view={110}/></span>}
-    <span className={cx("min-w-0 flex-1 py-0.5", !home.plan && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost != null && <span className="shrink-0 tabular-nums">{money(cost, here!.market)}</span>}</span>
-      <span className="block truncate text-caption-1-regular text-text-tertiary">{t.list([home.area, ...homeFacts(home, here!.market, t.lang)])}</span>{why && <span className="mt-1 block text-body-regular text-pretty text-text-secondary">{why}</span>}</span></button></li>; })}</ul>;
+    {pictured(home) && <span className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"><Thumb home={home} plans={plans}/></span>}
+    <span className={cx("min-w-0 flex-1 py-0.5", !pictured(home) && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost != null && <span className="shrink-0 tabular-nums">{priceLine(home, cost, here!.market, t.lang).main}</span>}</span>
+      <span className="block truncate text-caption-1-regular text-text-tertiary">{t.list([home.area, ...homeFacts(home, here!.market, t.lang)])}</span>{!here!.market.sample && <span className="block text-caption-1-regular text-text-tertiary">{t.list(givenOut(home, here!.market, t.lang))}</span>}{why && <span className="mt-1 block text-body-regular text-pretty text-text-secondary">{why}</span>}</span></button></li>; })}</ul>;
 }
 /** Answers to the adviser's question that can be tapped. Writing something else is always possible. */
 export function Answers({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
@@ -50,8 +55,8 @@ function Fresh({ result }: { result: Result }) {
   const { drafted, draftPlace, show } = useTalk(), t = useText(), plans = usePlans(result.brief.market), best = drafted?.ranked[0], home = best && draftPlace?.byId.get(best.id);
   if (!best || !home || !draftPlace) return null;
   return <button type="button" onClick={() => show(result.id)} className="condense group flex w-full max-w-[440px] cursor-pointer items-center gap-3 rounded-[20px] border border-border-button-default bg-background-primary-default p-2 pe-3 text-start shadow-xs outline-none transition-colors duration-150 hover:border-border-button-active focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-    {home.plan && <span className="size-14 shrink-0 overflow-hidden rounded-xl border border-separator-border"><PlanOf home={home} plans={plans} view={110}/></span>}
-    <span className={cx("min-w-0 flex-1", !home.plan && "ps-2")}><span className="block text-body-medium text-text-primary tabular-nums">{t.homes(result.summary.homes)}</span><span className="line-clamp-2 text-caption-1-regular text-text-secondary tabular-nums">{t.talk.first(home.title, money(best.cost.total, draftPlace.market))}</span></span>
+    {pictured(home) && <span className="relative size-14 shrink-0 overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"><Thumb home={home} plans={plans}/></span>}
+    <span className={cx("min-w-0 flex-1", !pictured(home) && "ps-2")}><span className="block text-body-medium text-text-primary tabular-nums">{t.homes(result.summary.homes)}</span><span className="line-clamp-2 text-caption-1-regular text-text-secondary tabular-nums">{home.tenure === "buy" ? t.list([home.title, priceLine(home, best.cost.total, draftPlace.market, t.lang).main]) : t.talk.first(home.title, money(best.cost.total, draftPlace.market))}</span></span>
     <span className="grid h-8 shrink-0 place-items-center rounded-full bg-text-primary px-3.5 text-body-medium text-background-primary-default">{t.talk.show}</span>
   </button>;
 }

@@ -1,10 +1,29 @@
 import { closesAt, decide, marketName, money, startBrief } from "@/src/engine";
-import type { Home, Market } from "@/src/engine/types";
-import { countryOf, numbers, type Lang } from "@/src/i18n";
+import { stateName } from "@/src/engine/states";
+import type { Home, Market, Tenure } from "@/src/engine/types";
+import { countryOf, isChinese, numbers, type Lang } from "@/src/i18n";
+import { spaced } from "@/src/i18n/say";
 import { messages } from "@/src/messages";
 
-export const placeName = (market: Market, lang: Lang) => messages[lang].within(marketName(market, lang), countryOf(market, lang));
+/** The city, and with it that its homes are only samples when they are. */
+export const cityName = (market: Market, lang: Lang) => market.sample ? messages[lang].sample.name(marketName(market, lang)) : marketName(market, lang);
+/** A city with its country, and a sample city with its state, because many names occur in several. */
+export const placeName = (market: Market, lang: Lang) => market.sample ? messages[lang].sample.name(messages[lang].within(marketName(market, lang), stateName(market.sample.state, lang))) : messages[lang].within(marketName(market, lang), countryOf(market, lang));
+/** Why there are no homes to show: the connection, or for samples the service they come from. */
+export const failedLabel = (market: Market, lang: Lang) => (market.sample ? messages[lang].sample : messages[lang].start).failed(marketName(market, lang));
 
+/** Whether there are homes to rent, to buy or both. */
+export const kindsOf = (homes: Home[]) => (["rent", "buy"] as const).filter((kind: Tenure) => homes.some(home => home.tenure === kind));
+/** Which kind a search starts with: the one somebody chose, else renting, unless there is hardly anything to rent. */
+export function firstKind(homes: Home[], wish?: Tenure): Tenure {
+  const kinds = kindsOf(homes); if (wish && kinds.includes(wish)) return wish;
+  return kinds.length > 1 && homes.filter(home => home.tenure === "rent").length < 5 ? "buy" : kinds[0] ?? "rent";
+}
+/** The number that stands first: the asking price of a home for sale, else what it costs a month. `month` is what owning one costs, below it. */
+export function priceLine(home: Home, total: number, market: Market, lang: Lang) {
+  const t = messages[lang]; if (home.tenure === "rent" || home.price == null) return { main: money(total, market), unit: t.stage.perMonth };
+  return { main: money(home.price, market), unit: "", month: total > 0 ? t.kind.monthly(money(total, market)) : undefined };
+}
 /** What a home costs, the way the search counts it. A home for sale is shown by its asking price. */
 export function costOf(home: Home, market: Market, lang: Lang) {
   const t = messages[lang].saved;
@@ -25,6 +44,15 @@ export function checkedLabel({ checkedAt, timeZone }: Pick<Market, "checkedAt" |
   return day ? new Date(day + "T12:00:00Z").toLocaleDateString(numbers[lang], { day: "numeric", month: "long", timeZone: "UTC" })
     : new Date(checkedAt).toLocaleString(numbers[lang], { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone });
 }
+/** The month a picture was taken, "July 2025", from "2025-07" or a whole date. */
+export function monthLabel(date: string, lang: Lang) {
+  const month = new Date(date.slice(0, 7) + "-15T12:00:00Z").toLocaleDateString(numbers[lang], { year: "numeric", month: "long", timeZone: "UTC" });
+  return isChinese(lang) ? spaced(month) : month;
+}
+/** "Calm, 280 m from the railway" under the name "Calm" would say it twice, so there the name is left out. */
+export const underName = (name: string, fact: string) => { const rest = fact.slice(name.length).match(/^[,，]\s*(.+)$/su)?.[1]; return rest && fact.slice(0, name.length).toLowerCase() === name.toLowerCase() ? rest : fact; };
+/** A name such as T-Centralen does not break after its hyphen. */
+export const unbroken = (name: string) => name.replaceAll("-", "-\u2060");
 export const isClosed = (home: Home, market: Market) => closesAt(home, market) < Date.now();
 /** The homes somebody can still apply for now. The rest closed after the last check. */
 export const openIn = ({ homes, closes = [] }: Market, now = Date.now()) => homes - closes.reduce((sum, [at, n]) => at < now ? sum + n : sum, 0);

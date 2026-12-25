@@ -39,11 +39,11 @@ const terms = (market: Market, dated: boolean): Term[] => [
 ];
 const names: Record<Exclude<PriceId, "size" | "closer">, Say> = {
   balcony: { en: "A balcony", "zh-Hans": "有阳台", "zh-Hant": "有陽台", fr: "Un balcon", es: "Un balcón" },
-  newBuild: { en: "A new building", "zh-Hans": "新建的楼", "zh-Hant": "新大樓", fr: "Un immeuble neuf", es: "Un edificio nuevo" },
+  newBuild: { en: "A new building", "zh-Hans": "新建楼房", "zh-Hant": "新建大樓", fr: "Un immeuble neuf", es: "Un edificio nuevo" },
   lift: { en: "A lift", "zh-Hans": "有电梯", "zh-Hant": "有電梯", fr: "Un ascenseur", es: "Un ascensor" },
   floor: { en: "One floor higher", "zh-Hans": "高一层", "zh-Hant": "高一層樓", fr: "Un étage plus haut", es: "Una planta más arriba" },
-  sun: { en: "One more hour of sun in March", "zh-Hans": "三月每天多晒一小时太阳", "zh-Hant": "三月每天多曬一小時太陽", fr: "Une heure de soleil de plus en mars", es: "Una hora más de sol en marzo" },
-  calm: { en: "A calm street instead of a loud one", "zh-Hans": "安静的街道，而不是吵的", "zh-Hant": "安靜的街道，而不是吵的", fr: "Une rue calme plutôt que bruyante", es: "Una calle tranquila en vez de una ruidosa" },
+  sun: { en: "One more hour of sun in March", "zh-Hans": "三月日照每天增加一小时", "zh-Hant": "三月日照每天增加一小時", fr: "Une heure de soleil de plus en mars", es: "Una hora más de sol en marzo" },
+  calm: { en: "A calm street instead of a loud one", "zh-Hans": "安静街道，而非嘈杂街道", "zh-Hant": "安靜街道，而非嘈雜街道", fr: "Une rue calme plutôt que bruyante", es: "Una calle tranquila en vez de una ruidosa" },
 };
 /** What a price is for: "A balcony", "10 m² more", "10 minutes closer to T-Centralen". */
 export function priceName(id: PriceId, market: Market, lang: Lang): string {

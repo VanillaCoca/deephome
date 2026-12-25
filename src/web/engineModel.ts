@@ -19,6 +19,8 @@ export interface Deps {
   chat?: Chat;
   now?: Date;
   wait?: number;
+  /** Tells that nobody is listening any more. */
+  signal?: AbortSignal;
 }
 
 const noHomes: Say = { en: "No homes are loaded right now.", "zh-Hans": "现在没有可用的房源数据。", "zh-Hant": "現在沒有可用的房源資料。", fr: "Aucun logement n’est chargé pour le moment.", es: "Ahora mismo no hay viviendas cargadas." };
@@ -28,7 +30,9 @@ const noMarket: Say = { en: "That market is not loaded right now.", "zh-Hans": "
 /* ---------------------------------------------------------------- how much one person may ask */
 
 const seen = new Map<string, number[]>();
-const MINUTE = 8, DAY = Number(process.env.LLM_DAILY_LIMIT) || 50, ALL = Number(process.env.LLM_TOTAL_LIMIT) || 400;
+/** A limit from the settings. Nought means nought. */
+const limit = (value: string | undefined, usual: number) => value?.trim() && Number(value) >= 0 ? Number(value) : usual;
+const MINUTE = 8, DAY = limit(process.env.LLM_DAILY_LIMIT, 50), ALL = limit(process.env.LLM_TOTAL_LIMIT, 400);
 let today = { day: 0, used: 0 };
 /** Answers cost money, so there is a limit for a minute, for a day and for everybody together. In memory, so it holds for one server. */
 export function allowed(person: string, now = Date.now()) {
@@ -61,7 +65,7 @@ export async function* converse(body: { text: string; lang?: Lang; brief?: unkno
   let spoke = false;
   if (person && deps.chat && allowed(person)) {
     const looking = open && homes.includes(open) ? after.ranked.find(r => r.id === open.id) ?? after.nearly.find(r => r.id === open.id) ?? decide({ ...next, budget: undefined, musts: [], belongsTo: open.access.only, tenure: open.tenure }, [open], market, deps.now, lang).ranked[0] : undefined;
-    spoke = yield* advise({ said, lang, data, brief: next, done: changes, missed: leftover, engine: own, history, profile: profileFrom(body.profile), open: looking, chat: deps.chat, now: deps.now, wait: deps.wait ?? 40_000 });
+    spoke = yield* advise({ said, lang, data, brief: next, done: changes, missed: leftover, engine: own, history, profile: profileFrom(body.profile), open: looking, chat: deps.chat, now: deps.now, wait: deps.wait ?? 40_000, signal: deps.signal });
   }
   if (!spoke) yield { type: "text", delta: own };
   yield { type: "done", by: spoke ? "model" : "engine" };

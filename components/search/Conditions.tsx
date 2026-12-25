@@ -6,7 +6,9 @@ import { Meter } from "@/components/beautiful/Meter";
 import { Slider } from "@/components/base/slider/slider";
 import { knowledge, money } from "@/src/engine";
 import { topics, type FilterCost } from "@/src/engine/types";
+import { kindsOf } from "@/components/pages/facts";
 import { useText } from "@/components/preferences/Language";
+import { RentOrBuy } from "./RentOrBuy";
 import { useTalk } from "./store";
 
 /** How much an aim counts, in three steps people can tell apart. */
@@ -36,10 +38,11 @@ export function Conditions() {
   const cost = (f: FilterCost) => [f.rulesOut > 0 && t.rules.rulesOut(f.rulesOut), f.saves && f.saves > 0 && t.rules.saves(money(f.saves, market))].filter(Boolean).join(t.lang.startsWith("zh") ? "" : " ");
   return <div className="grid gap-5">
     <Needs/>
+    {kindsOf(place.homes).length > 1 && <RentOrBuy value={brief.tenure} onChange={tenure => adjust([{ do: "tenure", tenure }], t.kind[tenure], "tenure")} className="w-fit"/>}
     <section aria-labelledby="c-budget">
-      <div className="flex items-baseline justify-between"><h3 id="c-budget" className="text-body-regular text-text-secondary">{t.rules.budget}</h3></div>
+      <div className="flex items-baseline justify-between"><h3 id="c-budget" className="text-body-regular text-text-secondary">{brief.tenure === "buy" ? t.kind.budget : t.rules.budget}</h3></div>
       <p className="mt-0.5 text-title-1-medium tracking-tight text-text-primary tabular-nums">{brief.budget || draft != null ? money(amount, market) : t.rules.unset}</p>
-      <Slider showTooltip={false} aria-label={t.rules.slider} thumbLabel={t.rules.slider} minValue={low} maxValue={high} step={grain / 10} value={amount} onChange={setDraft} onChangeEnd={value => { setDraft(null); adjust([{ do: "budget", amount: value, said: "" }], t.rules.upTo(money(value, market)), "budget"); }} formatValue={value => money(value, market)} className="mt-1"/>
+      <Slider showTooltip={false} aria-label={brief.tenure === "buy" ? t.kind.budget : t.rules.slider} thumbLabel={brief.tenure === "buy" ? t.kind.budget : t.rules.slider} minValue={low} maxValue={high} step={grain / 10} value={amount} onChange={setDraft} onChangeEnd={value => { setDraft(null); adjust([{ do: "budget", amount: value, said: "" }], t.rules.upTo(money(value, market)), "budget"); }} formatValue={value => money(value, market)} className="mt-1"/>
     </section>
     {groups.map(kind => { const list = decision.filters.filter(f => (f.kind !== "scope" || f.rulesOut > 0) && (f.kind === "aim" && !brief.aims.some(a => "aim:" + a.id === f.id && a.said) ? "assumed" : f.kind) === kind); return list.length > 0 && <section key={kind} aria-label={t.rules.groups[kind]}>
       <h3 className="text-body-regular text-text-secondary">{t.rules.groups[kind]}</h3>

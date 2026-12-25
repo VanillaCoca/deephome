@@ -98,6 +98,7 @@ commute = trajets?|temps de (?:trajet|transport)|deplacements?
 to = pour (?:aller|me rendre|rejoindre)(?: (?:a|au|en|jusqu a))?
 i dont work = (?:(?:je|j|on|nous) )?(?:ne |n )(?:travaill(?:e|ons)|etudi(?:e|ons)) (?:pas|plus)
 i work = (?:(?:je |j |on |nous |et |qui )+)?(?:travaill(?:e|ons|ant)|boss(?:e|ons))(?! (?:a|de|depuis) (?:la maison|chez|domicile))
+study = (?:va|vont|vais|allons|aller) (?:(?:a|en) (?:(?:l|la) )?|au )(?:ecole|maternelle|college|lycee|creche|garderie|fac|cours)(?= (?:a|au|en|dans) )|scolarisee?s?(?= (?:a|au|en|dans) )
 i study = (?:(?:je |j |on |nous |et |qui )+)?(?:etudi(?:e|ons|ant)(?= (?:a|au|en|la|dans))|(?:fais|faisons) (?:mes|nos) etudes|vais (?:a la fac|en cours))|(?:mes|nos) (?:etudes|cours)(?: sont| se passent)?
 live = (?:aller )?(?:habiter|vivre|loger)|aller(?= a )|(?:m |nous |s )?installer|emmenager|demenager
 home office = (?:(?:en|du|le|faire du|pour le) )?teletravail(?:le|ler|lons)?|(?:(?:une?|d une?|le) )?(?:bureau|piece|coin|espace|endroit)(?: (?:pour|de|a))? (?:travail(?:ler)?|bureau|teletravail(?:ler)?)|(?:avec |et )?(?:un|d un) (?:vrai |petit )?bureau(?: (?:a la maison|separe|independant|ferme))?|travaill(?:e|er|ons) (?:souvent )?(?:a|de|depuis) (?:la maison|chez (?:moi|nous)|domicile)|bureau (?:separe|independant|ferme)
@@ -233,8 +234,8 @@ to = a(?= ?\d)
 in = dans|en
 at = a|au|aux|chez
 on = sur
-is = est|c est|soit
-are = sont|sommes
+is = (?:se trouve|est situee?)(?= (?:a|au|en|dans) )|est|c est|soit
+are = se trouvent(?= (?:a|au|en|dans) )|sont|sommes
 that = que|qu|qui|dont
 the = les?|la|l
 of = de la|de l|du|des|de|d

@@ -38,8 +38,8 @@ export function Eligible() {
 }
 
 /** What the publisher asks for, by household size, with the reader's own row marked. */
-export function Limits({ home }: { home: Home }) {
-  const { place, version } = useSearch(), market = place!.market, rows = home.access.income, people = version?.brief.people, text = useText(), t = text.income;
+export function Limits({ home, market, people }: { home: Home; market: Market; people?: number }) {
+  const rows = home.access.income, text = useText(), t = text.income;
   if (!rows?.length) return null;
   const amount = ({ least, most }: typeof rows[number]) => least && most ? t.between(money(least, market), money(most, market)) : most ? t.most(money(most, market)) : least ? t.least(money(least, market)) : t.none;
   const single = rows.length === 1;

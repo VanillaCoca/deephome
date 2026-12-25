@@ -31,6 +31,8 @@ export interface Market {
   closes?: [at: number, homes: number][];
   /** Which measures exist here. The interface never promises what a market cannot show. */
   measures: MeasureId[];
+  /** Listings for trying the search, with the state or province. Nobody can rent or buy these homes, and every page that shows one says so. */
+  sample?: { state: string; /** How many there are in the city, when only a part of them is here. */ all?: Partial<Record<Tenure, number>> };
 }
 export interface Cost { amount: number; source: string }
 export interface Place { name: string; also?: string[]; at: LatLon; kind: "station" | "area" | "campus" | "work" | "landmark" }

@@ -202,7 +202,7 @@ const rows: Knowledge[] = [
     needs: ["noise"],
     cues: [
       { re: /\b(?:(?:too |so )?(?:noisy|loud)|noise|traffic noise|nois(?:e|y) neighbou?rs|(?:next to |near |by |on )(?:a |the )?(?:highway|motorway|freeway|main road|busy (?:road|street)|railway|train tracks)|(?:far |away )from (?:the |any |all )*(?:noise|traffic|highways?|motorways?|main roads?|busy (?:roads?|streets?)|railways?|train tracks|bars?)|(?:highway|motorway|busy (?:road|street)|railway)|bullrigt|buller|bruyante?|bruit)\b|(?:太)?吵(?:闹)?|噪音|噪声|嘈杂|车流声|(?:临|靠|近)(?:大)?(?:马路|街)/, complaint: true },
-      { re: /\b(?:quiet(?:er)?|silent|silence|peace(?:ful)?(?: and quiet)?|calm(?:er)?|sound ?proof(?:ed|ing)?|well insulated|low noise|light sleeper|(?:can |to )?sleep(?: well)?|tranquil|tyst(?:are)?|rauhalli(?:nen|sella)|hiljainen|lugnt?|lugna(?:re)?|calme|tranquille|silencieu(?:x|se))\b|安静(?:一?点)?|清静|隔音(?:要)?(?:好|佳)?|不吵|幽静|宁静|睡眠(?:浅|不好)|静一?点/ },
+      { re: /(?<!\b(?:too|trop|demasiado|tan|so) )\b(?:quiet(?:er)?|silent|silence|peace(?:ful)?(?: and quiet)?|calm(?:er)?|sound ?proof(?:ed|ing)?|well insulated|low noise|light sleeper|(?:can |to )?sleep(?: well)?|tranquil|tyst(?:are)?|rauhalli(?:nen|sella)|hiljainen|lugnt?|lugna(?:re)?|calme|tranquille|silencieu(?:x|se))\b|(?<!太|过于|过分)安静(?!得)(?:一?点)?|清静|隔音(?:要)?(?:好|佳)?|不吵|幽静|宁静|睡眠(?:浅|不好)|静一?点/ },
     ],
     score: home => home.place.noise ? computed(1 - home.place.noise.level) : UNKNOWN,
     fact(home, _, lang) {
@@ -234,8 +234,8 @@ const rows: Knowledge[] = [
       if (!trip) return { en: `The trip to ${to} is not known`, "zh-Hans": `到 ${to} 的时间还不知道`, "zh-Hant": `到 ${to} 的時間還不知道`, fr: `Le trajet jusqu’à ${to} n’est pas connu`, es: `No se conoce el trayecto hasta ${to}` }[lang];
       return (trip.estimate ? about : timed)[lang](trip.minutes, to);
     },
-    ask(home, _, lang) {
-      const stop = home.place.transit?.name;
+    ask(home, { market }, lang) {
+      const stop = home.place.transit?.name; if (!stop && !market.measures.includes("transit")) return undefined; // nobody has looked for stops here, so there may be none
       return stop ? howOften[lang](stop)
         : { en: "Which stop is closest, and how often does it run in the evening?", "zh-Hans": "最近的车站在哪里？晚上几点停运？", "zh-Hant": "最近的車站在哪裡？晚上幾點收班？", fr: "Quel est l’arrêt le plus proche, et quelle est la fréquence le soir\u00a0?", es: "¿Cuál es la parada más cercana y cada cuánto pasa por la noche?" }[lang];
     },
@@ -319,7 +319,7 @@ const rows: Knowledge[] = [
     decides: { en: "a room with a door that nobody sleeps in, or enough size", "zh-Hans": "一个能关门、没人睡觉的房间，或者足够的面积", "zh-Hant": "一間能關門、沒人睡的房間，或是足夠的面積", fr: "une pièce qui ferme et où personne ne dort, ou assez de surface", es: "una habitación con puerta donde no duerma nadie, o metros suficientes" },
     overlooked: { en: "A calm, light corner in a larger room can do the job of an extra room.", "zh-Hans": "大房间里安静明亮的一角，也能代替多出来的一间。", "zh-Hant": "大房間裡安靜明亮的一角，也能代替多出來的一間。", fr: "Un coin calme et clair dans une grande pièce peut remplacer une pièce de plus.", es: "Un rincón tranquilo y con luz en una habitación grande puede hacer de despacho." },
     needs: ["noise", "sun"],
-    cues: [{ re: /\b(?:home office|office(?: (?:space|room))?|study(?: room)?|work(?:ing)? (?:from|at) home|wfh|remote work|(?:room|space|place) (?:to|for) work|extra room|(?:a|with) den|hemmakontor|arbetsrum|jobbar hemifran|teletravail|bureau)\b|(?:居家|远距|远程)(?:办公|工作|上班)|在家(?:里)?(?:办公|工作|上班)(?:的)?(?:空间|地方|房间)?|书房|办公(?:室|间|区)?|工作间/ }],
+    cues: [{ re: /\b(?:home office|office(?: (?:space|room))?|study(?: room)?|(?<!\b(?:nobody|dont|doesnt|didnt|cant|wont) )work(?:s|ing)? (?:from|at) home|work(?:s|ing)? remotely|wfh|remote work|(?:room|space|place) (?:to|for) work|extra room|(?:a|with) den|hemmakontor|arbetsrum|jobbar (?:hemifran|hemma)|teletravail|bureau)\b|(?:居家|远距|远程)(?:办公|工作|上班)|在家(?:里)?(?:办公|工作|上班)(?:的)?(?:空间|地方|房间)?|书房|办公(?:室|间|区)?|工作间/ }],
     score(home, scene) {
       const doors = roomsWithDoors(home, scene.market), people = scene.brief.people ?? 1, sleeping = Math.ceil(people / 2), m2 = perPerson(home, scene);
       const extra = doors == null ? undefined : doors > sleeping ? 1 : doors === sleeping ? .4 : .1;
@@ -400,7 +400,7 @@ const rows: Knowledge[] = [
     needs: [],
     cues: [
       { re: /\b(?:too old|run ?down|shabby|outdated|for gammalt?|trop vieux)\b|太旧|太老|破旧|老旧/, complaint: true },
-      { re: /\b(?:renovated|refurbished|modern|newer|new(?! (?:to|york|here|job|in\b))|updated|move in ready|good condition|fresh|nyrenoverat?|renoverat?|modernt?|nyare|nytt?|frascht?|neuf|neuve|renovee?|moderne)\b|装修(?:好|新)?|精装(?:修)?|翻新(?:过)?|新一?点|比较新|现代|拎包入住/ },
+      { re: /\b(?:renovated|refurbished|modern|newer|new(?! (?:to|york|here|job|in\b|jersey|orleans|england|mexico|hampshire|haven|rochelle|brunswick|zealand|delhi|westminster|year|leon|escocia))|updated|move in ready|good condition|fresh|nyrenoverat?|renoverat?|modernt?|nyare|nytt?|frascht?|neuf|neuve|renovee?|moderne)\b|装修(?:好|新)?|精装(?:修)?|翻新(?:过)?|新一?点|比较新|现代|拎包入住/ },
     ],
     score(home, scene) {
       const years = age(home, scene.market);

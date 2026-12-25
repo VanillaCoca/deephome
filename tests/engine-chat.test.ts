@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { startBrief, type ChatEvent, type Home, type Market } from "../src/engine";
 import { sentences } from "../src/web/adviser";
 import { framesOf, piecesOf, type Block, type Piece } from "../src/web/bedrock";
-import { briefFrom, changesFrom, numbersIn, sound } from "../src/web/checks";
+import { briefFrom, changesFrom, ledger, numbersIn, saidSo, sound } from "../src/web/checks";
 import { allowed, converse, type Chat, type Deps } from "../src/web/engineModel";
 
 const market: Market = {
@@ -18,6 +18,7 @@ type Told = string | { say?: string; use?: [name: string, input: unknown][] };
 const fake = (told: Told[], calls: any[] = []): Chat => async function* (input) {
   const next = told[Math.min(calls.length, told.length - 1)], { say = "", use = [] } = typeof next === "string" ? { say: next } : next; calls.push(structuredClone(input));
   for (const part of say.match(/.{1,7}/gsu) ?? []) yield { type: "text", text: part };
+  for (const [name] of use) yield { type: "tool", name };
   yield { type: "message", content: [...(say ? [{ type: "text", text: say }] : []), ...use.map(([name, input], i): Block => ({ type: "tool_use", id: "t" + i, name, input }))], stop: use.length ? "tool_use" : "end_turn" };
 };
 const run = async (text: string, d: Deps, more = {}) => { const events: ChatEvent[] = []; for await (const e of converse({ text, brief: startBrief(market), ...more }, d)) events.push(e); return { events, text: events.flatMap(e => e.type === "text" ? [e.delta] : []).join(""), by: events.flatMap(e => e.type === "done" ? [e.by] : [])[0], changes: events.flatMap(e => e.type === "changes" ? [e.changes] : []), advice: events.flatMap(e => e.type === "advice" ? [e] : [])[0] }; };
@@ -26,7 +27,7 @@ const calm = "So the evenings should be calm. What wakes you up now?";
 
 test("the adviser answers every sentence, also one the engine understood", async () => {
   const calls: any[] = [], r = await run("quiet, under 10 000 kr", deps(fake([calm], calls))); assert.equal(r.by, "model"); assert.equal(r.text, calm); assert.equal(calls.length, 1); assert.equal(r.changes.length, 1);
-  assert.match(calls[0].messages.at(-1).content, /<search>.*"Street 0"/s); assert.match(calls[0].messages.at(-1).content, /<said>quiet, under 10 000 kr<\/said>/); assert.match(calls[0].system[0].text, /Ask one question at a time/);
+  assert.match(calls[0].messages.at(-1).content, /<search>.*"Street 0"/s); assert.match(calls[0].messages.at(-1).content, /<said>quiet, under 10 000 kr<\/said>/); assert.match(calls[0].system[0].text, /Ask at most one question in a turn/);
 });
 test("it changes the search first, hears what that did, and then speaks", async () => {
   const calls: any[] = [], r = await run("feng shui", deps(fake([{ use: [["change_search", { changes: [light] }]] }, { say: calm, use: [["show", { answers: ["The street", "The neighbours"], homes: [{ id: "h0", why: "Farthest from the road" }, { id: "nowhere", why: "x" }], learned: { priorities: "Calm evenings", secret: "x" } }]] }], calls)));
@@ -111,3 +112,76 @@ test("words spoken before a search tool call are never shown to the user", async
   assert.equal(r.text, calm);
   assert.equal(calls[1].messages[1].content.every((b: any) => b.type === "tool_use"), true);
 });
+test("a fact of one home is never told about another", () => {
+  const book = ledger(homes, "en"); book.note({ people: 2, homes: [{ id: "h0", name: "Street 0", given: "3 to 7 years", perMonth: "8 000 kr" }, { id: "h1", name: "Street 1", given: "8 to 12 years", perMonth: "8 500 kr" }] }); book.note("Street 1 has 41 m2. It costs 8 500 kr."); book.note("I have waited 5 years");
+  const says = book.reader(); assert.ok(says("Street 0 costs 8 000 kr.")); assert.ok(says("Similar homes took 3 to 7 years.")); assert.ok(!says("The queue is 8 to 12 years.")); assert.ok(says("Your 5 years help.")); assert.ok(says("The other one took 8 to 12 years.")); assert.ok(says("Street 1 costs 8 500 kr.")); assert.ok(says("The queue is 8 to 12 years.")); assert.ok(!says("It costs 8 000 kr."));
+  assert.ok(book.reader(homes[1])("41 m2, 8 500 kr")); assert.ok(!book.reader(homes[0])("41 m2, 8 500 kr"));
+});
+test("after a tool has answered, each sentence goes out while the next is still being written", async () => {
+  const order: string[] = []; let round = 0;
+  const chat: Chat = async function* () {
+    if (!round++) { yield { type: "text", text: "Let me look. " }; yield { type: "tool", name: "change_search" }; yield { type: "message", content: [{ type: "text", text: "Let me look. " }, { type: "tool_use", id: "t", name: "change_search", input: { changes: [light] } }], stop: "tool_use" }; return; }
+    for (const part of ["So the evenings should be calm. ", "What wakes you up now?"]) { order.push("written: " + part.trim()); yield { type: "text", text: part }; }
+    order.push("finished"); yield { type: "message", content: [{ type: "text", text: calm }], stop: "end_turn" };
+  };
+  for await (const e of converse({ text: "feng shui", brief: startBrief(market) }, deps(chat))) if (e.type === "text") order.push("seen: " + e.delta.trim());
+  assert.deepEqual(order, ["written: So the evenings should be calm.", "seen: So the evenings should be calm.", "written: What wakes you up now?", "seen: What wakes you up now?", "finished"]);
+});
+test("a home that came up before keeps its facts", async () => {
+  const calls: any[] = []; await run("Is Street 5 really quiet?", deps(fake([calm], calls)), { history: [{ role: "user", text: "Hello" }, { role: "assistant", text: "Look at Street 5." }] });
+  assert.match(calls[0].messages.at(-1).content, /<homes_mentioned_before>.*"Street 5"/s);
+});
+test("a hard limit has to come from the person, a wish may follow from their life", async () => {
+  const rooms = (min: number) => ({ do: "must", must: { key: "rooms", min, said: "" } }) as const;
+  for (const own of ["我们刚有孩子，现在住单间快疯了，预算 15000", "We just had a baby and our studio is driving us mad", "On est deux avec un bébé"]) for (const min of [2, 3]) assert.ok(!saidSo(rooms(min), own), own);
+  for (const own of ["至少三个房间", "两室一厅", "我想要第三间卧室", "we need a third bedroom", "3 rooms or more", "il nous faut trois pièces", "tres habitaciones"]) assert.ok(saidSo(rooms(3), own), own);
+  assert.ok(saidSo({ do: "budget", amount: 12000, said: "" }, "预算一万二")); assert.ok(!saidSo({ do: "budget", amount: 14000, said: "" }, "预算一万二")); assert.ok(!saidSo({ do: "must", must: { key: "floor", min: 5, said: "" } }, "a quiet place")); assert.ok(saidSo({ do: "must", must: { key: "feature", feature: "lift", want: true, said: "" } }, "I use a wheelchair"));
+  const calls: any[] = [], r = await run("feng shui with a baby", deps(fake([{ use: [["change_search", { changes: [rooms(3), light] }]] }, calm], calls))); assert.deepEqual(r.changes[1], [light]); assert.match(calls[1].messages.at(-1).content[0].content, /hard limit the person did not state/);
+});
+test("half a sentence is never shown", async () => {
+  const cutOff = (stop?: string): Chat => async function* () { yield { type: "text", text: calm + " It is quiet" }; if (!stop) throw new Error("gone"); yield { type: "message", content: [{ type: "text", text: calm + " It is quiet" }], stop }; };
+  assert.equal((await run("feng shui", deps(cutOff()))).text.trim(), calm); assert.equal((await run("feng shui", deps(cutOff("max_tokens")))).text.trim(), calm);
+  assert.equal((await run("feng shui", deps(async function* () { yield { type: "text", text: "Let me look. " }; throw new Error("gone"); }))).by, "engine");
+});
+test("when nobody listens any more the model stops", async () => {
+  const gone = new AbortController(); let stopped = false;
+  const chat: Chat = (_, signal) => ({ async *[Symbol.asyncIterator]() { await new Promise((_, no) => signal!.addEventListener("abort", () => { stopped = true; no(new Error("aborted")); })); yield { type: "text", text: "" } as Piece; } });
+  setTimeout(() => gone.abort(), 20); await run("feng shui", deps(chat, { wait: 5000, signal: gone.signal })); assert.ok(stopped);
+});
+test("an amount has to be an amount in the facts, and a range has to come from one place", () => {
+  const book = ledger(homes, "en"); book.note({ homes: [{ id: "h0", name: "Street 0", facts: "270 sq ft each", rent: "$1,625", given: "2 to 7 years" }, { id: "h1", name: "Street 1", rent: "$1,895", given: "8 to 21 years" }] }); book.heard("up to 1500, we are 4");
+  const says = () => book.reader(); assert.ok(!says()("Street 0 is $270 less a month.")); assert.ok(says()("Street 0 has 270 sq ft in each room.")); assert.ok(says()("Nothing fits at $1,500.")); assert.ok(!says()("The usual wait here is 7 to 21 years.")); assert.ok(says()("One of them took 8 to 21 years."));
+});
+test("what no publisher says is told as unknown", async () => {
+  const calls: any[] = []; await run("with a lift", deps(fake([calm], calls)), { brief: { ...startBrief(market), musts: [{ key: "feature", feature: "parking", want: true, said: "parking" }] } });
+  const facts = calls[0].messages.at(-1).content; assert.match(facts, /none is known to/); assert.match(facts, /"publisherDoesNotSay":\["Parking"/); assert.match(facts, /"perMonthIs":\["Rent/);
+});
+test("a reply that broke off at a sentence that does not hold is finished", async () => {
+  const calls: any[] = [], r = await run("feng shui", deps(fake([{ say: "So the evenings should be calm. There are 4321 homes. Those are the ones to see.", use: [["show", { answers: ["The street"] }]] }, { say: "What wakes you up now?", use: [["show", { answers: ["The neighbours"] }]] }], calls)));
+  assert.equal(r.text.replace(/\s+/g, " ").trim(), calm); assert.deepEqual(r.advice?.answers, ["The neighbours"]); assert.equal(calls.length, 2); assert.match(calls[1].messages.at(-1).content, /4321/); assert.equal(calls[1].messages.at(-2).content[0].text, "So the evenings should be calm.");
+});
+test("vague numbers, dashes and a lift nobody asked for do not get through", async () => {
+  assert.ok(!sound("搭地铁只要十几分钟。", "12 分钟")); assert.ok(sound("搭地铁要 12 分钟。", "12 分钟")); assert.ok(sound("你在队里十几年了吗？", ""));
+  assert.equal((await run("feng shui", deps(fake(["The evenings should be calm \u2014 that matters. What wakes you up now?"])))).text, "The evenings should be calm, that matters. What wakes you up now?");
+  const lift = { do: "must", must: { key: "feature", feature: "lift", want: true, said: "" } } as const; assert.ok(!saidSo(lift, "太太晚上一个人推婴儿车回家")); assert.ok(saidSo(lift, "ma mère ne peut plus monter les escaliers")); assert.ok(saidSo(lift, "uso muletas"));
+  const none = { do: "must", must: { key: "queue", years: 0, said: "" } } as const; for (const own of ["zéro année d’attente", "I never registered", "没排过队"]) assert.ok(saidSo(none, own), own); assert.ok(!saidSo(none, "a quiet home"));
+});
+test("a wish needs the person's own words", () => {
+  const wish = (said: string) => ({ do: "aim", aim: { id: "soon", weight: .7, said } }) as const, own = "我上夜班，白天总被吵醒，预算一万二";
+  assert.ok(saidSo(wish("白天总被吵醒"), own)); assert.ok(!saidSo(wish("上夜班，白天总被吵醒，需要尽快找到安静的地方"), own)); assert.ok(!saidSo(wish(""), own));
+  assert.ok(saidSo(wish("my mother cannot manage stairs"), "I move with my mother. She cannot manage stairs any more.")); assert.ok(!saidSo(wish("needs to move quickly"), "I work nights"));
+});
+test("floors, last days and price comparisons are held against the home", () => {
+  const up = [{ ...homes[0], floor: 1, features: { lift: false } }, { ...homes[1], floor: 0 }] as Home[], left = (home: Home) => home.id === "h0" ? 4 : 1;
+  const book = ledger(up, "zh-Hans", left); book.note({ homes: [{ id: "h0", name: "Street 0", closesInDays: 4, rent: "8 000 kr" }, { id: "h1", name: "Street 1", closesInDays: 1, rent: "8 500 kr" }] });
+  const says = (text: string) => book.reader()(text);
+  assert.ok(!says("Street 0 在一楼。")); assert.ok(says("Street 0 在地面以上第 1 层。")); assert.ok(!says("Street 0 不用爬楼梯。")); assert.ok(says("Street 1 不用爬楼梯。"));
+  assert.ok(!says("Street 0 明天就截止申请。")); assert.ok(says("Street 1 明天就截止申请。")); assert.ok(says("Street 0 还有 4 天截止。"));
+  assert.ok(!says("Street 0 的租金更低。")); assert.ok(says("Street 0 更便宜，8 000 kr，Street 1 是 8 500 kr。"));
+});
+test("homes that are only for some households are named and not denied", async () => {
+  const some = homes.map((h, i) => i < 2 ? { ...h, price: 5000, access: { kind: "application", only: ["income"], income: [{ people: 1, most: 300000, per: "year" }] } } : { ...h, price: 20000 }) as unknown as Home[], calls: any[] = [];
+  await run("under 10 000 kr", deps(fake([calm], calls), { load: async () => ({ market, homes: some }) })); const facts = calls[0].messages.at(-1).content;
+  assert.match(facts, /"homesThatFit":0/); assert.match(facts, /"onlyForSomeHouseholds":\{"howMany":2/); assert.match(facts, /"incomeLimits":\["1 people: up to 300/);
+});
+test("sixty minutes are not one of anything", () => { const trip = { do: "must", must: { key: "commute", to: market.places[0], minutes: 60, said: "" } } as const; assert.ok(!saidSo(trip, "哪一間晚上睡得著？")); assert.ok(saidSo(trip, "一小时以内到 KTH")); });

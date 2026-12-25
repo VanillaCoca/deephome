@@ -1,22 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { streetViewEmbedUrl } from "../lib/streetview";
+import type { Home } from "../src/engine/types";
 
-test("streetViewEmbedUrl returns undefined when key or location is missing", () => {
-  assert.equal(streetViewEmbedUrl({ at: [59.33, 18.06] }, ""), undefined);
-  assert.equal(streetViewEmbedUrl({ at: [59.33, 18.06] }, "   "), undefined);
-  assert.equal(streetViewEmbedUrl({ at: null }, "AIzaTestKey"), undefined);
+const at: Home["at"] = [59.276061, 18.047302], asked = (home: Pick<Home, "at" | "streetView">, lang: Parameters<typeof streetViewEmbedUrl>[1] = "en") => new URL(streetViewEmbedUrl(home, lang, "AIzaTestKey")!);
+
+test("no frame without a key or without a panorama that was checked", () => {
+  for (const key of ["", "   "]) assert.equal(streetViewEmbedUrl({ at, streetView: { panoId: "abc_123" } }, "en", key), undefined);
+  assert.equal(streetViewEmbedUrl({ at }, "en", "AIzaTestKey"), undefined);
+  assert.equal(streetViewEmbedUrl({ at: null }, "en", "AIzaTestKey"), undefined);
 });
-
-test("streetViewEmbedUrl falls back to coordinates when no panoId is stored", () => {
-  const url = streetViewEmbedUrl({ at: [59.276061, 18.047302] }, "AIzaTestKey");
-  assert.equal(url, "https://www.google.com/maps/embed/v1/streetview?key=AIzaTestKey&fov=85&location=59.27606%2C18.04730");
+test("the panorama goes with the home's position, the heading and the language", () => {
+  const url = asked({ at, streetView: { panoId: "abc_123", heading: -45.4, date: "2025-07" } });
+  assert.equal(url.origin + url.pathname, "https://www.google.com/maps/embed/v1/streetview");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { key: "AIzaTestKey", pano: "abc_123", fov: "85", language: "en", location: "59.27606,18.04730", heading: "315" });
 });
-
-test("streetViewEmbedUrl prefers verified panoId and normalized heading", () => {
-  const url = streetViewEmbedUrl(
-    { at: [59.27606, 18.0473], streetView: { panoId: "abc_123", heading: -45.4, date: "2025-07" } },
-    "AIzaTestKey",
-  );
-  assert.equal(url, "https://www.google.com/maps/embed/v1/streetview?key=AIzaTestKey&fov=85&pano=abc_123&heading=315");
+test("a panorama without a position or a heading still has a frame, and Chinese says which script", () => {
+  const url = asked({ at: null, streetView: { panoId: "abc_123" } }, "zh-Hant");
+  assert.deepEqual([url.searchParams.has("location"), url.searchParams.has("heading"), url.searchParams.get("language")], [false, false, "zh-TW"]);
+  assert.equal(asked({ at, streetView: { panoId: "abc_123" } }, "zh-Hans").searchParams.get("language"), "zh-CN");
 });

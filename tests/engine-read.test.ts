@@ -108,3 +108,95 @@ test("two halves of one condition, and things that may go", () => {
   for (const text of ["没有电梯不行", "沒有電梯不行"]) assert.ok(must(say(text).changes, "feature")?.want, text);
   for (const text of ["吵一点也没关系", "吵一點也沒關係", "noise is fine", "le bruit m’est égal", "el ruido me da igual"]) assert.ok(!say(text, "quiet").brief.aims.some(a => a.id === "quiet" && a.said), text);
 });
+
+/* ---------------------------------------------------------------- a place, a person and a price that are only mentioned */
+
+const spot = (name: string, at: [number, number], kind: "area" | "campus") => ({ name, at, kind });
+const wide: Market = { ...sweden, places: [...sweden.places, spot("Solna", [59.36, 18.0], "area"), spot("Bromma", [59.338, 17.94], "area"), spot("Otaniemi", [59.2, 17.8], "area"), { ...spot("Aalto University", [59.201, 17.801], "campus"), also: ["Aalto"] }] };
+const hear = (text: string, before: Change[] = []) => {
+  const start = apply(startBrief(wide), before), result = read(text, { brief: start, market: wide, markets: [wide, { ...newYork, places: [spot("Brooklyn", [40.65, -73.95], "area"), spot("Queens", [40.73, -73.8], "area")] }] }), brief = apply(start, result.changes);
+  return { ...result, brief, goes: brief.goTo?.name, areas: brief.musts.flatMap(m => m.key === "area" ? m.names : []), not: brief.musts.flatMap(m => m.key === "notArea" ? m.names : []) };
+};
+const people = (count: number): Change[] => [{ do: "people", count }], pays = (amount: number): Change[] => [{ do: "budget", amount, said: "" }];
+test("a school, a job or a class is where somebody goes, and not where they want to live", () => {
+  const to: [string, string[]][] = [
+    ["Bromma", ["her school is in Bromma", "my daughter's school is in Bromma", "the kids go to school in Bromma", "my son goes to school in Bromma", "our daycare is in Bromma", "l’école de ma fille est à Bromma", "l’école des enfants se trouve à Bromma", "mon fils va à l’école à Bromma", "nos enfants sont scolarisés à Bromma", "la crèche est à Bromma", "son école est à Bromma", "el colegio de mi hija está en Bromma", "mis hijos van al colegio en Bromma", "la guardería está en Bromma", "孩子在 Bromma 上学", "孩子的学校在 Bromma", "女儿在 Bromma 读小学", "孩子的幼儿园在 Bromma", "孩子在 Bromma 上學", "女兒在 Bromma 唸小學", "孩子的幼稚園在 Bromma", "min dotters skola ligger i Bromma", "barnen går i skola i Bromma"]],
+    ["Solna", ["my office is in Solna", "my wife works in Solna", "je travaille à Solna", "ma femme travaille à Solna", "mon bureau est à Solna", "mon bureau se trouve à Solna", "trabajo en Solna", "mi mujer trabaja en Solna", "mi oficina está en Solna", "我在 Solna 上班", "办公室位于 Solna", "我先生在 Solna 上班", "mitt kontor ligger i Solna"]],
+    ["Kista", ["my classes are in Kista", "mes cours sont à Kista", "tengo clase en Kista", "上课在 Kista"]],
+    ["Otaniemi", ["las clases son en Otaniemi"]], ["Aalto University", ["Las clases son en Otaniemi, en la universidad Aalto, y voy casi todos los días.", "I study at Aalto in Otaniemi", "estudio en Aalto, en Otaniemi"]],
+  ];
+  for (const [name, texts] of to) for (const text of texts) { const { goes, areas } = hear(text); assert.deepEqual([goes, areas], [name, []], text); }
+  // A wish to live there, or near there, means what it always did.
+  for (const text of ["I want to live in Bromma", "a flat in Bromma near a school", "je veux habiter à Bromma", "à Bromma, avec une école", "près de l’école, à Bromma", "quiero vivir en Bromma", "un piso en Bromma cerca del colegio", "想住在 Bromma", "想住 Bromma，离学校近", "Bromma 有好学校吗", "jag vill bo i Bromma"]) { const { goes, areas } = hear(text); assert.deepEqual([goes, areas], [undefined, ["Bromma"]], text); }
+  for (const text of ["near Bromma", "près de Bromma", "cerca de Bromma", "Bromma 附近"]) { const { goes, areas } = hear(text); assert.deepEqual([goes, areas], ["Bromma", []], text); }
+  const both = hear("I work in Solna but want to live in Bromma"); assert.deepEqual([both.goes, both.areas], ["Solna", ["Bromma"]]);
+});
+test("a place where others live, or where somebody lives now, is no wish to live there", () => {
+  for (const text of ["my friends live in Solna", "I have friends in Solna", "my sister is in Solna", "mes amis habitent à Solna", "ma sœur habite à Solna", "j’ai des amis à Solna", "mis amigos viven en Solna", "mi hermana vive en Solna", "tengo amigos en Solna", "我几个朋友都住在 Solna 那边", "我妹妹住在 Solna", "我有朋友在 Solna", "我幾個朋友都住在 Solna 那邊", "I live in Solna", "we live in Solna now", "j’habite à Solna", "vivo en Solna", "我们现在住在 Solna", "我們現在住在 Solna", "I grew up in Solna", "we come from Solna", "my ex lives in Solna", "we live in a small flat in Solna", "j’ai grandi à Solna", "nací en Solna", "我在 Solna 长大", "something quieter than Solna"]) {
+    const { brief, goes, areas } = hear(text); assert.deepEqual([goes, areas, brief.people], [undefined, [], undefined], text);
+  }
+  assert.equal(hear("my parents live in New York").brief.market, "stockholm");
+  // To be near them, or to see them often, makes it a place they go to. Work that is known already stays.
+  for (const text of ["my friends live in Solna and I want to be close to them", "my parents live in Solna, I visit them every week", "mes parents vivent à Solna et je veux être près d’eux", "mis padres viven en Solna y quiero estar cerca de ellos", "我几个朋友都住在 Solna 那边，想离她们近一点", "我幾個朋友都住在 Solna 那邊，想離她們近一點", "we meet friends in Solna every Friday", "I play football in Solna", "我经常去 Solna"]) { const { goes, areas } = hear(text); assert.deepEqual([goes, areas], ["Solna", []], text); }
+  assert.equal(hear("my friends live in Solna and I want to be close to them", [{ do: "goTo", place: wide.places[0] }]).goes, "KTH");
+  for (const text of ["we live in Bromma and want to stay there", "I want to live with friends in Bromma", "想和朋友一起住在 Bromma", "live in Bromma", "for a family in Bromma", "a flat for my parents in Bromma", "je vais prendre un studio à Bromma", "voy a coger un piso en Bromma", "我老婆想住在 Bromma", "帮我女儿在 Bromma 找个单间"]) assert.deepEqual(hear(text).areas, ["Bromma"], text);
+});
+test("a question about the way, and words that are only repeated, set nothing", () => {
+  for (const text of ["how far is Kista from KTH?", "how far is Bromma from Södermalm", "how long does it take from Kista to KTH?", "is Kista far from KTH?", "combien de temps de Kista à KTH ?", "à quelle distance est Kista de KTH ?", "Kista, c’est loin de KTH ?", "¿cuánto se tarda de Kista a KTH?", "¿a qué distancia está Kista de KTH?", "¿Kista está lejos de KTH?", "Bromma 坐地铁到她们那儿要多久", "Bromma 坐地鐵到她們那兒要多久", "Kista 离 KTH 远吗？", "从 Kista 到 KTH 要多久？", "how far is New York from here?"]) assert.deepEqual(hear(text).changes, [], text);
+  for (const text of ["is it far from KTH?", "how long does it take to KTH?", "到 KTH 要多久？"]) { const { goes, areas, not } = hear(text); assert.deepEqual([goes, areas, not], ["KTH", [], []], text); }
+  const there = { ...newYork, places: [spot("Brooklyn", [40.65, -73.95], "area"), spot("Queens", [40.73, -73.8], "area")] }, ask = (text: string) => read(text, { brief: startBrief(there), market: there, markets: [there] }).changes;
+  for (const text of ["you said Brooklyn and Queens were cheaper", "You said Brooklyn, Queens and the rest were cheaper.", "didn't you say Brooklyn starts at 3,024?", "vous avez dit que Brooklyn était moins cher", "dijiste que Brooklyn era más barato", "你刚才不是说 Brooklyn 最便宜要 3,024 吗", "你剛剛不是說 Brooklyn 最便宜要 3,024 嗎"]) assert.deepEqual(ask(text), [], text);
+  for (const text of ["you said Queens was cheaper, so show me Brooklyn", "你刚才说 Queens 便宜，那就看 Brooklyn 吧", "你说得对，我想住 Brooklyn"]) assert.deepEqual(must(ask(text), "area")?.names, ["Brooklyn"], text);
+  assert.deepEqual(hear("anything other than Kista").not, ["Kista"]); assert.ok(hear("how far is the supermarket?").brief.aims.some(a => a.id === "daily"));
+  for (const text of ["not far from Kista", "pas loin de Kista", "que no esté lejos de Kista", "不要离 Kista 太远"]) assert.equal(hear(text).goes, "Kista", text);
+});
+test("who somebody leaves does not move in, and who only comes up does not make a family smaller", () => {
+  for (const text of ["I am leaving my husband", "I'm separating from my wife", "I broke up with my girlfriend", "my husband and I are getting divorced", "je me sépare de ma compagne", "je divorce de mon mari", "j’ai quitté mon copain", "je viens de rompre avec ma copine", "mon mari et moi divorçons", "me separo de mi pareja", "me estoy divorciando de mi marido", "he roto con mi novia", "lo dejé con mi novio", "跟女朋友分手了", "和老公离婚了", "我和太太分居了", "跟女朋友分手了", "和先生離婚了"]) for (const known of [undefined, 4]) assert.equal(hear(text, known ? people(known) : []).brief.people, known, text);
+  for (const text of ["My husband works from home", "mon mari travaille à la maison", "mi marido trabaja desde casa", "我老公在家办公", "me and my husband both work from home"]) assert.equal(hear(text, people(4)).brief.people, 4, text);
+  for (const text of ["my husband and I", "with my girlfriend", "avec ma compagne", "mi pareja y yo", "和女朋友一起住", "I am leaving with my husband"]) assert.equal(hear(text).brief.people, 2, text);
+  for (const text of ["it will be just me and my husband", "my husband and I", "con mi novia"]) assert.equal(hear(text, people(4)).brief.people, 2, text); assert.equal(hear("divorced, moving in with my girlfriend").brief.people, 2);
+});
+test("cheaper moves the budget as a wish, and not inside a question about what is better", () => {
+  for (const text of ["If you were us, would you pay for three bedrooms or take a cheaper two bedroom?", "should I take a cheaper studio or a bigger flat?", "vous prendriez un trois pièces ou un deux pièces moins cher ?", "¿cogerías tres habitaciones o un estudio más barato?", "是选三居还是便宜一点的两居？", "你會選三房還是便宜一點的兩房？"]) assert.deepEqual(hear(text, pays(12000)).changes, [], text);
+  for (const text of ["is a cheaper two bedroom better?", "would a cheaper one be worse?", "are the cheaper ones noisier?", "is Kista cheaper than Solna?"]) assert.equal(hear(text, pays(12000)).brief.budget?.amount, 12000, text);
+  for (const text of ["cheaper", "something cheaper", "a cheaper two bedroom", "do you have anything cheaper?", "is there a cheaper one?", "would you have something cheaper?", "can you find something cheaper or smaller?", "moins cher", "avez-vous moins cher ?", "más barato", "¿hay algo más barato?", "便宜一点", "有没有更便宜的？", "还是便宜一点吧", "便宜一點", "too expensive", "c’est bien mais moins cher svp"]) assert.equal(hear(text, pays(12000)).brief.budget?.amount, 11000, text);
+  assert.equal(hear("we have 12 000 a month, would you take a studio or a cheaper room?").brief.budget?.amount, 12000);
+});
+test("New Jersey is a name and not a new home", () => {
+  for (const text of ["we are leaving New Jersey", "we come from New Orleans", "I moved from Newark", "Nueva Jersey", "Nouvelle-Orléans", "in the New Year"]) assert.ok(!hear(text).brief.aims.some(a => a.id === "condition"), text);
+  for (const text of ["a new flat", "something new", "quelque chose de neuf", "algo nuevo"]) assert.ok(hear(text).brief.aims.some(a => a.id === "condition"), text);
+});
+test("somebody who never queued has no years", () => {
+  const years = (text: string) => must(hear(text).changes, "queue")?.years;
+  for (const text of ["zero years in the queue", "I have zero years", "I never registered", "I never registered in the queue", "I have never queued", "I am not registered in the queue yet", "zéro année d’attente", "je ne me suis jamais inscrit dans la file d’attente, donc zéro année", "je ne suis pas encore inscrite", "cero años de espera", "nunca me he apuntado", "nunca me he apuntado a la cola", "no estoy apuntada en la cola", "没排过队", "我从来没排过队", "还没开始排队", "排队零年", "沒排過隊", "從來沒有排過隊", "jag har aldrig stått i kö"]) assert.equal(years(text), 0, text);
+  for (const text of ["no queue", "without a queue", "I do not want to queue", "sans file d’attente", "sin cola", "不想排队", "不想排隊", "I never registered my dog", "nous ne sommes pas inscrits à l’école", "zero noise"]) assert.equal(years(text), undefined, text);
+  assert.equal(years("I have 3 years in the queue"), 3);
+});
+test("the home they have now is a story in every language", () => {
+  for (const text of ["we live in a studio", "nous vivons dans un studio", "nous habitons un deux pièces", "vivimos en un estudio", "vivimos en un piso de dos habitaciones", "我们现在住套房", "我們現在住套房", "现在住的地方朝北", "現在住的地方朝北", "现在住两室一厅"]) assert.deepEqual(hear(text).changes, [], text);
+  assert.equal(must(hear("vivimos en un estudio, buscamos tres habitaciones").changes, "rooms")?.min, 3);
+});
+test("what they pay today is no budget", () => {
+  for (const text of ["I pay 9000 a month now", "we currently pay 9000", "right now we pay 9 000 kr", "I now pay 9000", "my rent is 9000 now", "our current rent is 9000", "je paie 9 000 aujourd’hui", "je paie actuellement 9 000 par mois", "mon loyer actuel est de 9 000", "nous payons 9 000 kr en ce moment", "ahora pago 9.000 al mes", "actualmente pagamos 9.000", "mi alquiler actual es de 9.000", "现在每月付 9000", "我现在每个月付 9000", "现在房租 9000", "目前房租是 9000", "房租现在是 9000", "現在每月付 9000", "目前月租 9000", "jag betalar 9000 nu", "currently paying 9000 for a studio", "I pay 9000 now for a studio", "ahora pago 9.000 por un estudio"]) {
+    assert.deepEqual(hear(text).changes, [], text); assert.equal(hear(text, pays(12000)).brief.budget?.amount, 12000, text);
+  }
+  for (const text of ["we pay 9000 now, max 11000", "we pay 9000 today and can go up to 11000", "je paie 9 000 aujourd’hui, maximum 11 000", "ahora pago 9.000, como mucho 11.000", "现在每月付 9000，最多 11000", "現在每月付 9000，最多 11000"]) assert.equal(hear(text).brief.budget?.amount, 11000, text);
+  for (const text of ["now max 9000", "make it 9000 now", "I can pay 9000 now", "can we pay 9000 now?", "I want to pay 9000 now", "je peux payer 9 000 maintenant", "ahora puedo pagar 9.000", "现在预算 9000", "预算现在改成 9000", "现在最多付 9000", "最多付 9000", "最多花 9000", "现在房租 9000 以内", "現在預算 9000"]) assert.equal(hear(text).brief.budget?.amount, 9000, text); assert.equal(must(hear("I can pay 9000 for a studio").changes, "rooms")?.max, 1); assert.equal(hear("可以多付 1000", pays(9000)).brief.budget?.amount, 10000);
+});
+test("the rooms they have today are no limit, and too few of them is a wish for space", () => {
+  for (const text of ["We now have two rooms and it is too small", "we have two rooms now, too small", "right now we have a small studio, too small", "nous avons deux pièces maintenant et c’est trop petit", "nous avons actuellement un deux pièces, trop petit", "ahora tenemos dos habitaciones y es demasiado pequeño", "actualmente tenemos un estudio, demasiado pequeño", "我们现在有两间房，太小了", "现在只有一个房间，太小了", "目前是两居，太小了", "現在有兩房，太小了", "我們現在有兩間房，太小了"]) {
+    const { changes, brief } = hear(text); assert.equal(must(changes, "rooms"), undefined, text); assert.ok(brief.aims.some(a => a.id === "space" && a.said), text);
+  }
+  for (const [text, min] of [["I have a studio now, want two rooms", 2], ["目前是两居，想换三居", 3], ["目前是兩房，想換三房", 3], ["we now want two rooms", 2], ["now two rooms", 2], ["ahora dos habitaciones", 2], ["现在要两居", 2], ["现在有两居吗？", 2], ["现在有没有两居", 2], ["現在有沒有兩房", 2]] as const) assert.equal(must(hear(text).changes, "rooms")?.min, min, text);
+});
+test("somebody who works at home needs a room for it, whoever it is", () => {
+  const room = (text: string) => hear(text).brief.aims.some(a => a.id === "work" && a.said);
+  for (const text of ["my husband works from home", "my wife works at home", "she works from home", "my partner works remotely", "working from home", "mon mari travaille à la maison", "ma compagne travaille depuis la maison", "mon mari est en télétravail", "mi marido trabaja desde casa", "mi mujer trabaja en casa", "mi pareja teletrabaja", "我老公在家办公", "我太太在家上班", "我先生在家上班", "我太太居家辦公", "min fru jobbar hemma"]) assert.ok(room(text), text);
+  for (const text of ["I work close to home", "he works far from home", "nobody works from home", "I don’t work from home", "she never works from home"]) assert.ok(!room(text), text);
+});
+test("an office somewhere else is no room to work in", () => {
+  for (const text of ["My office is in New Jersey", "the office is in Newark", "my wife’s office is in Jersey City", "mon bureau est à Newark", "mon bureau se trouve dans le New Jersey", "mi oficina está en Nueva Jersey", "我的办公室在新泽西", "办公室位于新泽西", "我的辦公室在紐瓦克"]) assert.deepEqual(hear(text).changes, [], text);
+  const rest = hear("My office is in New Jersey, two rooms and quiet"); assert.equal(must(rest.changes, "rooms")?.min, 2); assert.ok(rest.brief.aims.some(a => a.id === "quiet"));
+  for (const text of ["I need an office", "an office at home", "my office is at home", "my office is in the kitchen", "il me faut un bureau", "un bureau à la maison", "una oficina en casa", "一间书房", "需要一个办公的地方", "办公室在客厅"]) assert.ok(hear(text).brief.aims.some(a => a.id === "work"), text);
+  const here = hear("a home office in Bromma"); assert.deepEqual([here.goes, here.areas], [undefined, ["Bromma"]]); assert.equal(hear("my office is in Solna").goes, "Solna");
+});

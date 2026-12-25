@@ -165,8 +165,8 @@ export function passes(facts: Facts, must: Must): (i: number) => boolean {
       // What nobody here publishes cannot rule anything out. Pets are only a problem where they are forbidden.
       return !facts.stated.has(feature) || feature === "pets" ? i => homes[i].features[feature] !== false : i => homes[i].features[feature] === true;
     }
-    // Half of similar homes went to people with more years than the first of the two numbers, so below it there is little hope. What is not published or goes by lottery rules nothing out.
-    case "queue": return i => { const { kind, quick, queueYears } = homes[i].access; return kind !== "queue" || Boolean(quick) || (queueYears?.[0] ?? 0) <= must.years; };
+    // Half of similar homes went to people with more years than the first of the two numbers, so below it there is little hope. Where others here say how long people waited, silence is no promise of a short wait. Where nobody says, and in a lottery, nothing is ruled out.
+    case "queue": return i => { const { kind, quick, queueYears } = homes[i].access; return kind !== "queue" || !facts.queued || Boolean(quick) || queueYears != null && queueYears[0] <= must.years; };
     case "commute": {
       const minutes = keep(facts.minutes, placeKey(must.to), () => homes.map(home => minutesTo(home, must.to, market)));
       return i => (minutes[i] ?? Infinity) <= must.minutes;
@@ -343,6 +343,12 @@ const cheapestOne: Say = { en: "The cheapest that meets your conditions.", "zh-H
 const bestToday: Say = { en: "The best fit today, whatever it costs.", "zh-Hans": "先不看价格，今天最合适的一套。", "zh-Hant": "先不看價格，今天最合適的一間。", fr: "Le plus adapté aujourd’hui, sans regarder le prix.", es: "La que mejor encaja hoy, sin mirar el precio." };
 const bestReached: Say = { en: "The best fit your budget reaches.", "zh-Hans": "你的预算够得着的最合适的一套。", "zh-Hant": "你的預算搆得著的最合適的一間。", fr: "Le plus adapté que votre budget permet.", es: "La que mejor encaja con lo que permite tu presupuesto." };
 const bestInside: Tell<[left: string]> = { en: m => `The best fit you can afford, ${m} a month under your budget.`, "zh-Hans": m => `预算之内最合适的一套，每月还省下 ${m}。`, "zh-Hant": m => `預算之內最合適的一間，每月還省下 ${m}。`, fr: m => `Le plus adapté dans votre budget, avec ${m} de marge par mois.`, es: m => `La que mejor encaja en tu presupuesto, y te sobran ${m} al mes.` };
+/* The same where the budget is held against the asking price and not against the month. */
+const bestUnder: Tell<[left: string]> = { en: m => `The best fit you can afford, ${m} under your budget.`, "zh-Hans": m => `预算之内最合适的一套，比预算低 ${m}。`, "zh-Hant": m => `預算之內最合適的一間，比預算低 ${m}。`, fr: m => `Le plus adapté dans votre budget, avec ${m} de marge.`, es: m => `La que mejor encaja en tu presupuesto, y te sobran ${m}.` };
+const stretchOver: Tell<[over: string, n: number]> = {
+  en: (m, n) => `${m} over your budget buys ${points(n, "en")} more fit.`, "zh-Hans": (m, n) => `总价比预算多 ${m}，匹配度高 ${n} 分。`, "zh-Hant": (m, n) => `總價比預算多 ${m}，符合度高 ${n} 分。`,
+  fr: (m, n) => `${m} au-dessus de votre budget, pour ${points(n, "fr")} de plus.`, es: (m, n) => `Por ${m} por encima de tu presupuesto, ${counted("es", n, "punto", "puntos")} más.`,
+};
 const points = (n: number, lang: Lang) => counted(lang, n, "point", "points");
 const valueWhy: Tell<[saves: string, n: number]> = {
   en: (m, n) => `Saves ${m} a month for ${points(n, "en")} less fit. Above this, each point costs more.`, "zh-Hans": (m, n) => `每月省 ${m}，匹配度低 ${n} 分。再往上，每一分都更贵。`, "zh-Hant": (m, n) => `每月省 ${m}，符合度低 ${n} 分。再往上，每一分都更貴。`,
@@ -356,8 +362,8 @@ function picksOf(facts: Facts, s: Search, line: number[], lang: Lang): Choice[] 
   const best = s.order[0]; if (best == null) return [];
   const { market } = facts, { budget } = s.brief, picks: Choice[] = [];
   const pick = (kind: Choice["kind"], i: number, why: string) => picks.push({ kind, id: facts.homes[i].id, why, ...sidesOf(facts, s, i, lang) });
-  const inside = budget && budget.amount - s.cost[best];
-  pick("best", best, !s.brief.aims.length ? cheapestOne[lang] : inside == null ? bestToday[lang] : inside >= budget!.amount * .02 ? bestInside[lang](money(inside, market)) : bestReached[lang]);
+  const whole = s.checks.some(c => c.id === "budget" && c.price), spends = (i: number) => whole ? facts.homes[i].price! : s.cost[i], inside = budget && budget.amount - spends(best);
+  pick("best", best, !s.brief.aims.length ? cheapestOne[lang] : inside == null ? bestToday[lang] : inside >= budget!.amount * .02 ? (whole ? bestUnder : bestInside)[lang](money(inside, market)) : bestReached[lang]);
   const top = line[line.length - 1], low = line[0], width = s.cost[top] - s.cost[low], height = s.fit[top] - s.fit[low];
   if (line.length > 2 && width > 0 && height > 0) {
     const above = (i: number) => (s.fit[i] - s.fit[low]) / height - (s.cost[i] - s.cost[low]) / width;
@@ -367,8 +373,8 @@ function picksOf(facts: Facts, s: Search, line: number[], lang: Lang): Choice[] 
   }
   if (budget) {
     const bit = 1 << s.checks.findIndex(c => c.id === "budget"), limit = budget.amount * 1.12;
-    const more = s.inside.filter(i => s.failed[i] === bit && s.cost[i] <= limit && s.fit[i] >= s.fit[best] + 6).sort((a, b) => s.fit[b] - s.fit[a] || s.cost[a] - s.cost[b])[0];
-    if (more != null) pick("stretch", more, stretchWhy[lang](money(s.cost[more] - budget.amount, market), s.fit[more] - s.fit[best]));
+    const more = s.inside.filter(i => s.failed[i] === bit && spends(i) <= limit && s.fit[i] >= s.fit[best] + 6).sort((a, b) => s.fit[b] - s.fit[a] || s.cost[a] - s.cost[b])[0];
+    if (more != null) pick("stretch", more, (whole ? stretchOver : stretchWhy)[lang](money(spends(more) - budget.amount, market), s.fit[more] - s.fit[best]));
   }
   return picks;
 }

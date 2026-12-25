@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { useText } from "@/components/preferences/Language";
 import { useFavorites } from "@/lib/useFavorites";
 import type { Market } from "@/src/engine/types";
+import { marketsOf, type SampleList } from "@/src/web/sampleMarket";
 import { Capsule } from "./Capsule";
 import { Header } from "./Header";
 import { HomeView } from "./HomeView";
@@ -11,8 +12,11 @@ import { Stage } from "./Stage";
 import { Start } from "./Start";
 import { SearchProvider, useSearch, useTalk } from "./store";
 
-export function SearchApp({ markets, model, start, words, openAt }: { markets: Market[]; model: boolean; start?: string; words?: string; openAt?: string }) {
-  return <SearchProvider markets={markets} model={model} start={start} words={words}><MotionConfig reducedMotion="user"><Screens openAt={openAt}/></MotionConfig></SearchProvider>;
+/** `joining` says that there are sample cities too. They come after the page, because the first list takes the server some seconds. */
+export function SearchApp({ markets: first, model, start, words, openAt, joining }: { markets: Market[]; model: boolean; start?: string; words?: string; openAt?: string; joining?: boolean }) {
+  const [samples, setSamples] = useState<Market[]>(), markets = useMemo(() => samples?.length ? [...first.filter(m => !samples.some(s => s.id === m.id)), ...samples] : first, [first, samples]);
+  useEffect(() => { if (!joining) return; const stop = new AbortController(); fetch("/api/markets", { signal: stop.signal }).then(r => r.ok ? r.json() as Promise<SampleList> : undefined).then(list => setSamples(list ? marketsOf(list) : []), () => { if (!stop.signal.aborted) setSamples([]); }); return () => stop.abort(); }, [joining]);
+  return <SearchProvider markets={markets} joining={joining && !samples} model={model} start={start} words={words}><MotionConfig reducedMotion="user"><Screens openAt={openAt}/></MotionConfig></SearchProvider>;
 }
 function Screens({ openAt }: { openAt?: string }) {
   const { version, homeId, home } = useSearch(), { favorites, ready, toggle, signedIn } = useFavorites(), t = useText();
