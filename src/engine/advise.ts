@@ -25,16 +25,16 @@ const savings = (amount: string, lang: Lang) => ({ en: `, and an equally good on
 const sameForLess: Tell<[amount: string]> = { en: a => `An equally good home costs ${a} a month less.`, "zh-Hans": a => `同样合适的房子每月便宜 ${a}。`, "zh-Hant": a => `同樣合適的房子每月便宜 ${a}。`, fr: a => `Un logement tout aussi bien coûte ${a} de moins par mois.`, es: a => `Una vivienda igual de buena cuesta ${a} menos al mes.` };
 const balcony: Record<"from" | "to" | "said", Say> = {
   from: { en: "A balcony", "zh-Hans": "阳台", "zh-Hant": "陽台", fr: "Un balcon", es: "Un balcón" },
-  to: { en: "A park or water around the corner", "zh-Hans": "转角就有公园或水边", "zh-Hant": "轉角就有公園或水邊", fr: "Un parc ou de l’eau au coin de la rue", es: "Un parque o el agua a la vuelta de la esquina" },
+  to: { en: "A park or water nearby", "zh-Hans": "附近的公园或水边", "zh-Hant": "附近的公園或水邊", fr: "Un parc ou de l’eau à proximité", es: "Un parque o el agua cerca" },
   said: { en: "a balcony or a park close by", "zh-Hans": "阳台或附近的公园", "zh-Hant": "陽台或附近的公園", fr: "un balcon ou un parc à proximité", es: "un balcón o un parque cerca" },
 };
 const condition: Record<"from" | "to" | "said", Say> = {
   from: { en: "Newly built", "zh-Hans": "新建", "zh-Hant": "新建", fr: "Construction neuve", es: "Obra nueva" },
-  to: { en: "Good condition, any year", "zh-Hans": "状况好，不限年份", "zh-Hant": "屋況好，不限年份", fr: "En bon état, quelle que soit l’année", es: "En buen estado, de cualquier año" },
+  to: { en: "Good condition, any year", "zh-Hans": "状况良好，不限年份", "zh-Hant": "屋況良好，不限年份", fr: "En bon état, quelle que soit l’année", es: "En buen estado, de cualquier año" },
   said: { en: "in good condition", "zh-Hans": "状况好", "zh-Hant": "屋況好", fr: "en bon état", es: "en buen estado" },
 };
 const sky: Record<"to" | "said", Say> = {
-  to: { en: "Open sky at the window", "zh-Hans": "窗外开阔的天空", "zh-Hant": "窗外開闊的天空", fr: "Un ciel dégagé à la fenêtre", es: "Cielo despejado en la ventana" },
+  to: { en: "An open view of the sky", "zh-Hans": "开阔的天空视野", "zh-Hant": "開闊的天空視野", fr: "Une vue dégagée sur le ciel", es: "Vista despejada del cielo" },
   said: { en: "open sky", "zh-Hans": "开阔的天空", "zh-Hant": "開闊的天空", fr: "un ciel dégagé", es: "cielo despejado" },
 };
 const divides: Say = { en: "Rooms divide space, they do not add it.", "zh-Hans": "房间只是把空间隔开，并不会变大。", "zh-Hant": "房間只是把空間隔開，並不會變大。", fr: "Les pièces divisent l’espace, elles n’en ajoutent pas.", es: "Las habitaciones dividen el espacio, no lo aumentan." };
@@ -98,9 +98,10 @@ export function betterLevers(facts: Facts, s: Search, now: number, lang: Lang): 
 
 /* ---------------------------------------------------------------- the nearest miss */
 
+const budgetUpTo: Tell<[amount: string]> = { en: a => `Budget up to ${a}`, "zh-Hans": a => `预算最多 ${a}`, "zh-Hant": a => `預算最多 ${a}`, fr: a => `Budget jusqu’à ${a}`, es: a => `Presupuesto de hasta ${a}` };
 /** What the nearest home is and the step that reaches it, in words. The reply may be in another language than the page, so it asks again. */
 export function closestIn({ kind, nearest, homes, changes }: Omit<Closest, "label" | "says">, market: Market, lang: Lang): Closest {
-  const [step] = changes, must = step.do === "must" ? step.must : undefined, label = must ? mustLabel(must, market, lang) : upToLabel(money(step.do === "budget" ? step.amount! : nearest, market), lang);
+  const [step] = changes, must = step.do === "must" ? step.must : undefined, label = must ? mustLabel(must, market, lang) : budgetUpTo[lang](money(step.do === "budget" ? step.amount! : nearest, market));
   const size = sizeLabel(nearest, market, lang), to = must?.key === "commute" ? must.to.name : "", cost = monthly(nearest, market, lang);
   const says = kind === "budget" ? { en: `the cheapest costs ${cost}`, "zh-Hans": `最便宜的${cost}`, "zh-Hant": `最便宜的${cost}`, fr: `le moins cher coûte ${cost}`, es: `la más barata cuesta ${cost}` }
     : kind === "size" ? { en: `the largest has ${size}`, "zh-Hans": `最大的有 ${size}`, "zh-Hant": `最大的有 ${size}`, fr: `le plus grand fait ${size}`, es: `la más grande tiene ${size}` }
@@ -136,8 +137,11 @@ function areaPlace(facts: Facts, must: Extract<Must, { key: "area" }>): Place | 
 
 /* ---------------------------------------------------------------- the one question */
 
-const asks: Record<Question["id"] | "price", Say> = {
-  budget: { en: "What can you spend each month, everything included?", "zh-Hans": "每个月最多能花多少，水电交通都算上？", "zh-Hant": "每個月最多能花多少，水電交通都算進去？", fr: "Combien pouvez-vous dépenser par mois, tout compris\u00a0?", es: "¿Cuánto puedes gastar al mes, con todo incluido?" },
+const asks: Record<Question["id"] | "price" | "travel" | "all", Say> = {
+  budget: { en: "What can you spend each month?", "zh-Hans": "每个月最多能花多少？", "zh-Hant": "每個月最多能花多少？", fr: "Combien pouvez-vous dépenser par mois\u00a0?", es: "¿Cuánto puedes gastar al mes?" },
+  /* The budget is held against everything we add to the rent, so the question names it, and only what this market has a figure for. */
+  travel: { en: "What can you spend each month on rent and travel?", "zh-Hans": "每个月房租加交通最多能花多少？", "zh-Hant": "每個月房租加交通最多能花多少？", fr: "Combien pouvez-vous dépenser par mois pour le loyer et les transports\u00a0?", es: "¿Cuánto puedes gastar al mes en alquiler y transporte?" },
+  all: { en: "What can you spend each month, everything included?", "zh-Hans": "每个月最多能花多少，水电交通都算上？", "zh-Hant": "每個月最多能花多少，水電交通都算進去？", fr: "Combien pouvez-vous dépenser par mois, tout compris\u00a0?", es: "¿Cuánto puedes gastar al mes, con todo incluido?" },
   price: { en: "What can you spend?", "zh-Hans": "最多能花多少？", "zh-Hant": "最多能花多少？", fr: "Combien pouvez-vous dépenser\u00a0?", es: "¿Cuánto puedes gastar?" },
   windows: { en: "What should big windows give you?", "zh-Hans": "你想要大窗户带来什么？", "zh-Hant": "你想要大窗戶帶來什麼？", fr: "Qu’attendez-vous de grandes fenêtres\u00a0?", es: "¿Qué esperas de unas ventanas grandes?" },
   floor: { en: "What should a high floor give you?", "zh-Hans": "你想要高楼层带来什么？", "zh-Hant": "你想要高樓層帶來什麼？", fr: "Qu’attendez-vous d’un étage élevé\u00a0?", es: "¿Qué esperas de una planta alta?" },
@@ -150,21 +154,21 @@ const meanings: Partial<Record<Question["id"], Partial<Record<AimId, Say>>>> = {
     space: { en: "A feeling of space", "zh-Hans": "空间感", "zh-Hant": "空間感", fr: "Une impression d’espace", es: "Sensación de amplitud" },
   },
   floor: {
-    view: { en: "The view", "zh-Hans": "视野", "zh-Hant": "視野", fr: "La vue", es: "Las vistas" }, quiet: { en: "Less noise", "zh-Hans": "安静", "zh-Hant": "安靜", fr: "Moins de bruit", es: "Menos ruido" },
-    light: { en: "More sun", "zh-Hans": "阳光", "zh-Hant": "陽光", fr: "Plus de soleil", es: "Más sol" },
+    view: { en: "A view", "zh-Hans": "视野", "zh-Hant": "視野", fr: "Une belle vue", es: "Vistas" }, quiet: { en: "Quiet", "zh-Hans": "安静", "zh-Hant": "安靜", fr: "Du calme", es: "Tranquilidad" },
+    light: { en: "Sunlight", "zh-Hans": "阳光", "zh-Hant": "陽光", fr: "Du soleil", es: "Sol" },
   },
 };
+const peopleLabel = (n: number, lang: Lang) => ({ en: () => counted(lang, n, "person", "people"), "zh-Hans": () => `${n} 人`, "zh-Hant": () => `${n} 人`, fr: () => counted(lang, n, "personne", "personnes"), es: () => counted(lang, n, "persona", "personas") })[lang]();
 function optionLabel(id: Question["id"], changes: Change[], market: Market, lang: Lang): string {
   const last = changes[changes.length - 1];
   if (last.do === "budget") return upToLabel(money(last.amount!, market), lang);
   if (last.do === "goTo") return last.place!.name;
   if (last.do === "aim") return meanings[id]![last.aim.id]![lang];
-  const n = last.do === "people" ? last.count! : 1;
-  return n === 1 ? { en: "Just me", "zh-Hans": "就我一个", "zh-Hant": "就我一個", fr: "Juste moi", es: "Solo yo" }[lang] : { en: `${n} of us`, "zh-Hans": `${n} 个人`, "zh-Hant": `${n} 個人`, fr: `${n} personnes`, es: `${n} personas` }[lang];
+  return peopleLabel(last.do === "people" ? last.count! : 1, lang);
 }
 /** A question with its answers in words. Also for a reply in another language than the page. */
 export const questionIn = ({ id, options }: { id: Question["id"]; options: { changes: Change[] }[] }, tenure: Brief["tenure"], market: Market, lang: Lang): Question =>
-  ({ id, ask: asks[id === "budget" && tenure === "buy" ? "price" : id][lang], options: options.map(({ changes }) => ({ label: optionLabel(id, changes, market, lang), changes })) });
+  ({ id, ask: asks[id !== "budget" ? id : tenure === "buy" ? "price" : !market.living.transitPass ? "budget" : market.living.electricityPerM2 ? "all" : "travel"][lang], options: options.map(({ changes }) => ({ label: optionLabel(id, changes, market, lang), changes })) });
 
 export function oneQuestion(facts: Facts, s: Search, now: number, lang: Lang): Question | undefined {
   const { brief } = s, { market } = facts, word = (id: Question["id"], options: Change[][]) => questionIn({ id, options: options.map(changes => ({ changes })) }, brief.tenure, market, lang);

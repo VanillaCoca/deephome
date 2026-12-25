@@ -5,10 +5,11 @@
  * a decision and never its words.
  */
 import { isChinese, type Lang, type Say } from "../i18n";
-import { capital, counted, lower, or, quoted, spaced, type Tell } from "../i18n/say";
+import { and, capital, counted, lower, or, quoted, spaced, type Tell } from "../i18n/say";
 import { closestIn, insisted, questionIn, windows } from "./advise";
 import { apply } from "./brief";
 import { dropMust, factsOf, householdLabel, mustId, mustLabel, sceneOf } from "./decide";
+import { factAnswer, factAsked } from "./facts";
 import { isUnfair, refusal, statesIncome } from "./fair";
 import { aimLabel, knowledge } from "./knowledge";
 import { plain, understood } from "./language";
@@ -18,7 +19,7 @@ import { asksCost, asksWhy } from "./read";
 import type { Access, AimId, Change, Decision, FilterCost, Home, Market, Must, PriceId, Reply, Swap } from "./types";
 import { groupName, money, monthly } from "./words";
 
-type Scene = { changes: Change[]; before?: Decision; after: Decision; market: Market; homes: Home[]; lang: Lang };
+type Scene = { changes: Change[]; before?: Decision; after: Decision; market: Market; homes: Home[]; lang: Lang; about?: Home; now?: number };
 
 /* ---------------------------------------------------------------- what was understood differently from the words */
 
@@ -44,7 +45,19 @@ const unmeasured: Tell<[aim: string]> = {
   en: a => `${a} is not measured here, so it cannot move the list. Ask at the viewing.`, "zh-Hans": a => `这里还量不了“${a}”，我记下了，看房时要问。`, "zh-Hant": a => `這裡還量不了「${a}」，我記下了，看房時要問。`,
   fr: a => `${a}\u00a0: ce n’est pas mesuré ici, donc la liste ne change pas. Posez la question à la visite.`, es: a => `${a}: aquí no se mide, así que no cambia la lista. Pregúntalo en la visita.`,
 };
+/** A condition that nobody here publishes hides no home, and that has to be said. For a wheelchair the next step has to be said too. */
+const unstated: { accessible: Say; queue: Say; any: Tell<[what: string]> } = {
+  queue: { en: "How long people queued is not published here, so your years rule nothing out. Ask the publisher.", "zh-Hans": "这里没有公布别人排了多久，所以没有按你的年数排除房子，要问发布方。", "zh-Hant": "這裡沒有公布別人排了多久，所以沒有按你的年數排除房子，要問刊登方。", fr: "Ici, les temps d’attente ne sont pas publiés, donc votre ancienneté n’écarte rien. Demandez à l’annonceur.", es: "Aquí no se publica cuánto esperó la gente, así que tus años no descartan nada. Pregunta al anunciante." },
+  accessible: {
+    en: "No publisher here states step-free access, so I left no home out for it. Ask about steps, door widths and the lift before you apply.", "zh-Hans": "这里没有发布方说明是否无障碍，所以没有因此排除房子。申请前要问清台阶、门宽和电梯。", "zh-Hant": "這裡沒有刊登方說明是否無障礙，所以沒有因此排除房子。申請前要問清楚台階、門寬和電梯。",
+    fr: "Ici, aucun annonceur n’indique si l’accès est sans marches, donc je n’ai écarté aucun logement pour cela. Demandez les marches, la largeur des portes et l’ascenseur avant de candidater.", es: "Aquí ningún anunciante indica si el acceso es sin escalones, así que no he descartado ninguna vivienda por eso. Pregunta por escalones, ancho de puertas y ascensor antes de solicitarla.",
+  },
+  any: { en: w => `No publisher here states this: ${w}. So it rules nothing out, and you have to ask.`, "zh-Hans": w => `这里没有发布方说明${w}，所以没有因此排除房子，要问。`, "zh-Hant": w => `這裡沒有刊登方說明${w}，所以沒有因此排除房子，要問。`, fr: w => `Ici, aucun annonceur n’indique ceci\u00a0: ${w}. Rien n’est donc écarté, il faut demander.`, es: w => `Aquí ningún anunciante indica esto: ${w}. Por eso no descarta nada y hay que preguntar.` },
+};
 function insight({ changes, before, after, market, homes, lang }: Scene): string | undefined {
+  const { stated, queued } = factsOf(homes, market), asked = changes.flatMap(c => c.do === "must" && c.must.key === "feature" && c.must.want && !stated.has(c.must.feature) ? [c.must] : []);
+  if (asked.some(m => m.feature === "accessible")) return unstated.accessible[lang];
+  if (!queued && changes.some(c => c.do === "must" && c.must.key === "queue")) return unstated.queue[lang];
   const aims = changes.flatMap(c => c.do === "aim" && c.aim.said ? [c.aim] : []), light = aims.find(a => a.id === "light" && windows.test(plain(a.said)));
   if (light && (light.mode === "literal" || insisted(light.said))) return literally[lang];
   if (light) return instead[market.measures.includes("sun") ? "sun" : homes.some(h => h.floor != null) ? "floor" : "nothing"][lang];
@@ -52,7 +65,8 @@ function insight({ changes, before, after, market, homes, lang }: Scene): string
   if (missing) return unmeasured[lang](aimLabel(missing, undefined, lang));
   // What people overlook about a balcony or a supermarket does not help somebody who asked for the sea or a gym.
   const fresh = aims.find(a => !before?.brief.aims.some(b => b.id === a.id && b.said) && (a.id !== "commute" || !after.brief.goTo) && !((a.id === "outdoors" || a.id === "daily") && a.mode));
-  return fresh && knowledge[fresh.id].overlooked[lang];
+  if (fresh) return knowledge[fresh.id].overlooked[lang];
+  const unknown = asked.find(m => m.feature !== "pets"); return unknown && unstated.any[lang](quotedMust(unknown, market, lang));
 }
 
 /* ---------------------------------------------------------------- what the last change did, in money or homes */
@@ -69,14 +83,37 @@ const lowerBudget: Record<"same" | "gone", Say> = {
 };
 const another: Tell<[more: string]> = { en: m => `Another ${m} a month would buy a clearly better home.`, "zh-Hans": m => `每月再多 ${m}，就有明显更合适的。`, "zh-Hant": m => `每月再多 ${m}，就有明顯更合適的。`, fr: m => `Avec ${m} de plus par mois, il y a nettement mieux.`, es: m => `Con ${m} más al mes hay una claramente mejor.` };
 const nothingBetter: Say = { en: "Paying a tenth more buys nothing clearly better today.", "zh-Hans": "再多花一成，今天也买不到明显更好的。", "zh-Hant": "再多花一成，今天也找不到明顯更好的。", fr: "Payer dix pour cent de plus n’apporte rien de nettement mieux aujourd’hui.", es: "Pagar un diez por ciento más no da hoy nada claramente mejor." };
-const moved: Tell<[city: string]> = { en: c => `Now looking in ${c}. Budget and places start over.`, "zh-Hans": c => spaced(`现在看的是${c}，预算和地点要重新说。`), "zh-Hant": c => spaced(`現在看的是${c}，預算和地點要重新說。`), fr: c => `Je cherche maintenant à ${c}. Le budget et les lieux sont à redonner.`, es: c => `Ahora busco en ${c}. El presupuesto y los lugares empiezan de cero.` };
+/** Another market, and what became of the budget and the places: a budget stays unless the money there is another one, places never do. */
+const moved: { to: Tell<[city: string]>; kept: Tell<[budget: string]>; money: Say; places: Say } = {
+  to: { en: c => `Now looking in ${c}.`, "zh-Hans": c => spaced(`现在看的是${c}。`), "zh-Hant": c => spaced(`現在看的是${c}。`), fr: c => `Je cherche maintenant à ${c}.`, es: c => `Ahora busco en ${c}.` },
+  kept: { en: b => `Your budget of ${b} stays.`, "zh-Hans": b => `预算 ${b} 保留。`, "zh-Hant": b => `預算 ${b} 保留。`, fr: b => `Votre budget de ${b} reste.`, es: b => `Tu presupuesto de ${b} se mantiene.` },
+  money: { en: "Rents there are in another currency, so the budget starts over.", "zh-Hans": "那里用另一种货币，预算要重新说。", "zh-Hant": "那裡用另一種貨幣，預算要重新說。", fr: "La monnaie n’est pas la même, donc le budget est à redonner.", es: "Allí se paga en otra moneda, así que el presupuesto empieza de cero." },
+  places: { en: "Places start over.", "zh-Hans": "地点要重新说。", "zh-Hant": "地點要重新說。", fr: "Les lieux sont à redonner.", es: "Los lugares empiezan de cero." },
+};
+/** Places to leave out, and how many homes that takes away today. */
+const leftOut: Tell<[places: string, homes: number]> = {
+  en: (p, n) => n ? `I left out ${p}, which takes away ${homesWord(n, "en")}.` : `I left out ${p}. That takes no home away today.`, "zh-Hans": (p, n) => spaced(n ? `已排除 ${p}，少了 ${n} 套。` : `已排除 ${p}，今天没有因此减少房子。`), "zh-Hant": (p, n) => spaced(n ? `已排除 ${p}，少了 ${n} 間。` : `已排除 ${p}，今天沒有因此減少房子。`),
+  fr: (p, n) => n ? `J’ai écarté ${p}, soit ${homesWord(n, "fr")} de moins.` : `J’ai écarté ${p}. Aujourd’hui, cela n’enlève aucun logement.`, es: (p, n) => n ? `He dejado fuera ${p}, ${homesWord(n, "es")} menos.` : `He dejado fuera ${p}. Hoy eso no quita ninguna vivienda.`,
+};
 const opened: Tell<[n: number]> = { en: n => `That opens up ${counted("en", n, "more home", "more homes")}.`, "zh-Hans": n => `放开以后，多了 ${n} 套可选。`, "zh-Hant": n => `放寬以後，多了 ${n} 間可選。`, fr: n => `Cela ouvre ${counted("fr", n, "logement", "logements")} de plus.`, es: n => `Con eso ${n === 1 ? "aparece" : "aparecen"} ${counted("es", n, "vivienda", "viviendas")} más.` };
 const dropped: Say = { en: "Done, that no longer counts.", "zh-Hans": "好，不再考虑这一条。", "zh-Hant": "好，不再考慮這一條。", fr: "C’est fait, ce critère ne compte plus.", es: "Hecho, eso ya no cuenta." };
 const measured: Tell<[place: string]> = { en: p => `Trips are now measured door to door to ${p}.`, "zh-Hans": p => `现在按到 ${p} 门到门的时间来算。`, "zh-Hant": p => `現在按到 ${p} 門到門的時間來算。`, fr: p => `Les trajets sont maintenant mesurés porte à porte jusqu’à ${p}.`, es: p => `Los trayectos se miden ahora de puerta a puerta hasta ${p}.` };
 const perHead: Say = { en: "Space now means floor area for each of you.", "zh-Hans": "现在按每个人能分到的面积来看空间。", "zh-Hant": "現在按每個人能分到的面積來看空間。", fr: "L’espace se compte maintenant en surface par personne.", es: "El espacio se cuenta ahora en metros por persona." };
 const reserved: Say = { en: "Homes reserved for certain groups now follow what you told me.", "zh-Hans": "只给特定人群的房子也按你说的算进来了。", "zh-Hant": "只給特定族群的房子也按你說的算進來了。", fr: "Les logements réservés à certains publics sont maintenant filtrés selon votre situation.", es: "Las viviendas reservadas a ciertos grupos se ajustan ahora a tu situación." };
+const anyIncome: Say = { en: "Income limits are no longer checked, so compare each one with your income before you apply.", "zh-Hans": "不再检查收入要求了，申请前要自己核对每一套的限制。", "zh-Hant": "不再檢查收入要求了，申請前要自己核對每一間的限制。", fr: "Les plafonds de revenus ne sont plus vérifiés, comparez chacun avec vos revenus avant de candidater.", es: "Los límites de ingresos ya no se comprueban, así que compara cada uno con los tuyos antes de solicitarla." };
+/** What is said when nothing else is worth saying, so that no change is answered with silence. */
+const updated: Tell<[homes: number]> = { en: n => `Done, ${counted("en", n, "home meets", "homes meet")} your conditions now.`, "zh-Hans": n => `好了，现在有 ${n} 套符合你的条件。`, "zh-Hant": n => `好了，現在有 ${n} 間符合你的條件。`, fr: n => `C’est fait, ${counted("fr", n, "logement répond", "logements répondent")} maintenant à vos critères.`, es: n => `Hecho, ahora ${counted("es", n, "vivienda cumple", "viviendas cumplen")} tus criterios.` };
 const heavier: Say = { en: "Done, that weighs more now.", "zh-Hans": "好，这一条现在更重要了。", "zh-Hant": "好，這一條現在更重要了。", fr: "C’est fait, ce critère pèse plus lourd.", es: "Hecho, eso pesa más ahora." };
 function effect({ changes, before, after, market, homes, lang }: Scene): string | undefined {
+  if (changes.some(c => c.do === "market") && before?.brief.market !== after.brief.market) {
+    const was = before?.brief, now = after.brief.budget, out = [moved.to[lang](marketName(market, lang))];
+    if (now && was?.budget?.amount === now.amount) out.push(moved.kept[lang](money(now.amount, market))); else if (was?.budget && !now) out.push(moved.money[lang]);
+    if (was && (was.goTo && !after.brief.goTo || was.musts.some(m => ["area", "notArea", "commute"].includes(m.key)) && !after.brief.musts.some(m => ["area", "commute"].includes(m.key)))) out.push(moved.places[lang]);
+    return out.join(isChinese(lang) ? "" : " ");
+  }
+  const away = changes.flatMap(c => c.do === "must" && c.must.key === "notArea" ? [c.must] : []).pop();
+  const gone = away && after.filters.find(f => f.id === mustId(away))?.rulesOut || 0;
+  if (away && after.ranked.length && (gone || !changes.some(c => c.do === "must" && c.must !== away))) return leftOut[lang](isChinese(lang) ? away.names.join("、") : and(away.names, lang), gone);
   const last = [...changes].reverse(), must = last.flatMap(c => c.do === "must" ? [c.must] : []).map(m => ({ m, f: after.filters.find(f => f.id === mustId(m)) })).filter(x => x.f?.rulesOut).sort((a, b) => (b.f!.saves ?? 0) - (a.f!.saves ?? 0) || b.f!.rulesOut - a.f!.rulesOut)[0];
   if (must) { const { m, f } = must; return rulesOut[lang](quotedMust(m, market, lang), homesWord(f!.rulesOut, lang), f!.saves ? money(f!.saves, market) : undefined); }
   const stretch = after.picks.find(p => p.kind === "stretch"), budget = after.brief.budget;
@@ -86,7 +123,7 @@ function effect({ changes, before, after, market, homes, lang }: Scene): string 
     const cost = stretch && after.brief.tenure === "rent" ? costIn(stretch.id, after, market, homes) : undefined;
     return cost ? another[lang](money(cost - budget.amount, market)) : stretch ? undefined : nothingBetter[lang];
   }
-  if (last.some(c => c.do === "market")) return moved[lang](marketName(market, lang));
+  if (last.some(c => c.do === "income" && !c.year)) return anyIncome[lang];
   if (before && last.some(c => c.do === "dropAim" || c.do === "dropMust" || c.do === "budget")) { const more = after.ranked.length - before.ranked.length; return more > 0 ? opened[lang](more) : dropped[lang]; }
   if (last.some(c => c.do === "goTo" && c.place)) return measured[lang](after.brief.goTo!.name);
   if (last.some(c => c.do === "people" && c.count)) return perHead[lang];
@@ -113,7 +150,8 @@ const theOther: Tell<[name: string, facts: string, cost: string]> = {
   en: (h, f, c) => `${h} costs ${c}${f && `: ${f}`}.`, "zh-Hans": (h, f, c) => `${h} 是 ${c}${f && `：${f}`}。`, "zh-Hant": (h, f, c) => `${h} 是 ${c}${f && `：${f}`}。`, fr: (h, f, c) => `${h} coûte ${c}${f && `\u00a0: ${f}`}.`, es: (h, f, c) => `${h} cuesta ${c}${f && `: ${f}`}.`,
 };
 /** "Why", "compare" and "what does a balcony cost" get an answer from today's homes, up to three sentences. */
-function answer(said: string, { after, market, homes, lang }: Scene): string | undefined {
+function answer(said: string, { after, market, homes, lang, about, now }: Scene): string | undefined {
+  const fact = factAnswer(said, about, market, lang, now); if (fact) return fact;
   if (asksCost(said)) {
     const words = understood(said), topic = topics.find(([re]) => re.test(words)), price = topic && after.prices.find(p => p.id === topic[1]), [about, low, high] = price ? [price.perMonth, price.low, price.high].map(n => money(n, market)) : [];
     return price ? priced[lang](priceName(price.id, market, lang), about, low, high, price.homes) : noGuess[lang];
@@ -128,16 +166,17 @@ function answer(said: string, { after, market, homes, lang }: Scene): string | u
 
 /* ---------------------------------------------------------------- the reply */
 
+/* Offers are buttons, so each says what it does in a few formal words, also to somebody who has not read the reply. */
 const swapNames: Record<Swap["id"], Say> = {
-  "balcony-park": { en: "Accept a park nearby", "zh-Hans": "附近有公园也行", "zh-Hant": "附近有公園也行", fr: "Accepter un parc à proximité", es: "Aceptar un parque cerca" },
-  "new-condition": { en: "Any year, good condition", "zh-Hans": "不限新旧，状况好就行", "zh-Hant": "不限新舊，屋況好就行", fr: "Toute année, en bon état", es: "De cualquier año, en buen estado" },
-  "rooms-size": { en: "Look by size instead", "zh-Hans": "改按面积来找", "zh-Hant": "改按面積來找", fr: "Chercher plutôt par surface", es: "Buscar por superficie" },
-  "floor-view": { en: "Look by open sky instead", "zh-Hans": "改看视野开不开阔", "zh-Hant": "改看視野開不開闊", fr: "Chercher plutôt un ciel dégagé", es: "Buscar por cielo despejado" },
-  "area-minutes": { en: "Anywhere within 30\u00a0minutes", "zh-Hans": "30\u00a0分钟内能到就行", "zh-Hant": "30\u00a0分鐘內到得了就行", fr: "Partout à moins de 30\u00a0minutes", es: "En cualquier sitio a menos de 30\u00a0minutos" },
+  "balcony-park": { en: "Accept a park instead of a balcony", "zh-Hans": "用附近公园代替阳台", "zh-Hant": "以附近公園代替陽台", fr: "Accepter un parc au lieu d’un balcon", es: "Aceptar un parque en lugar de balcón" },
+  "new-condition": { en: "Include older homes in good condition", "zh-Hans": "包含状况良好的旧房", "zh-Hant": "包含屋況良好的舊屋", fr: "Inclure l’ancien en bon état", es: "Incluir viviendas antiguas en buen estado" },
+  "rooms-size": { en: "Search by size instead of rooms", "zh-Hans": "按面积搜索，不限房间数", "zh-Hant": "按面積搜尋，不限房間數", fr: "Chercher par surface, sans nombre de pièces", es: "Buscar por superficie, no por habitaciones" },
+  "floor-view": { en: "Search by view instead of floor", "zh-Hans": "按视野搜索，不限楼层", "zh-Hant": "按視野搜尋，不限樓層", fr: "Chercher par vue, sans condition d’étage", es: "Buscar por vistas, no por planta" },
+  "area-minutes": { en: "Include homes within 30\u00a0minutes", "zh-Hans": "包含 30\u00a0分钟内可达的房源", "zh-Hant": "包含 30\u00a0分鐘內可達的物件", fr: "Inclure les logements à moins de 30\u00a0minutes", es: "Incluir viviendas a menos de 30\u00a0minutos" },
 };
 export const swapLabel = (swap: Pick<Swap, "id">, lang: Lang = "en") => swapNames[swap.id][lang];
-const showUpTo: Tell<[amount: string]> = { en: a => `Show up to ${a}`, "zh-Hans": a => `看到 ${a}`, "zh-Hant": a => `看到 ${a}`, fr: a => `Voir jusqu’à ${a}`, es: a => `Ver hasta ${a}` };
-const without: Tell<[what: string]> = { en: w => `Drop ${w}`, "zh-Hans": w => `去掉${w}`, "zh-Hant": w => `去掉${w}`, fr: w => `Retirer ${w}`, es: w => `Quitar ${w}` };
+const showUpTo: Tell<[amount: string]> = { en: a => `Raise the budget to ${a}`, "zh-Hans": a => `预算提高到 ${a}`, "zh-Hant": a => `預算提高到 ${a}`, fr: a => `Porter le budget à ${a}`, es: a => `Subir el presupuesto a ${a}` };
+const without: Tell<[what: string]> = { en: w => `Remove ${w}`, "zh-Hans": w => `移除${w}`, "zh-Hant": w => `移除${w}`, fr: w => `Retirer ${w}`, es: w => `Quitar ${w}` };
 const mayApplyFor: Tell<[gone: number]> = {
   en: n => `These are the ones you may apply for${n ? `, so ${n} ${n === 1 ? "is" : "are"} gone` : ""}.`, "zh-Hans": n => `只留下你能申请的${n ? `，排除了 ${n} 套` : ""}。`, "zh-Hant": n => `只留下你能申請的${n ? `，排除了 ${n} 間` : ""}。`,
   fr: n => `Voici ceux auxquels vous pouvez candidater${n ? `, ${homesWord(n, "fr")} en moins` : ""}.`, es: n => `Estas son las que puedes solicitar${n ? `, ${homesWord(n, "es")} menos` : ""}.`,
@@ -151,14 +190,37 @@ const none: Say = { en: "No home meets all of that today", "zh-Hans": "今天没
 const orElse: Tell<[what: string, n: number]> = { en: (w, n) => `Without ${w} there ${n === 1 ? "is" : "are"} ${n}.`, "zh-Hans": (w, n) => `去掉${w}就有 ${n} 套。`, "zh-Hant": (w, n) => `去掉${w}就有 ${n} 間。`, fr: (w, n) => `Sans ${w}, il y en a ${n}.`, es: (w, n) => `Sin ${w} hay ${n}.` };
 const twoAtLeast: Say = { en: "At least two conditions have to give.", "zh-Hans": "至少要放宽两个条件。", "zh-Hant": "至少要放寬兩個條件。", fr: "Il faut assouplir au moins deux critères.", es: "Hay que ceder en al menos dos criterios." };
 const theBudget: Say = { en: "the budget", "zh-Hans": "预算上限", "zh-Hant": "預算上限", fr: "le budget", es: "el presupuesto" };
-const belong: Say = { en: "I belong, show them", "zh-Hans": "我符合，也看这些", "zh-Hant": "我符合，也看這些", fr: "C’est mon cas, les afficher", es: "Es mi caso, muéstralas" };
+const includeGroup: Tell<[who: string]> = { en: w => `Include homes for ${w}`, "zh-Hans": w => `包含仅限${w}的房源`, "zh-Hant": w => `包含僅限${w}的物件`, fr: w => `Inclure les logements réservés ${w}`, es: w => `Incluir viviendas solo para ${w}` };
+const includeLimits: Record<"income" | "people", Say> = {
+  income: { en: "Include homes with other income limits", "zh-Hans": "包含其他收入要求的房源", "zh-Hant": "包含其他收入要求的物件", fr: "Inclure d’autres plafonds de revenus", es: "Incluir otros límites de ingresos" },
+  people: { en: "Include homes for other household sizes", "zh-Hans": "包含其他人数要求的房源", "zh-Hant": "包含其他人數要求的物件", fr: "Inclure d’autres tailles de foyer", es: "Incluir otros tamaños de hogar" },
+};
+/** The income is outside every limit: how many homes would fit, and how far the nearest limit is. `under` when the income is too low for it. */
+const outside: Record<"under" | "over", Tell<[n: number, year: string, limit: string, off: string]>> = {
+  under: {
+    en: (n, y, l, o) => `${counted("en", n, "home", "homes")} would fit, but ${n === 1 ? "its income limits do" : "their income limits do"} not include ${y} a year. The nearest limit starts at ${l}, ${o} above that.`, "zh-Hans": (n, y, l, o) => `有 ${n} 套本来合适，但收入要求不含年收入 ${y}。最接近的从 ${l} 起，差 ${o}。`, "zh-Hant": (n, y, l, o) => `有 ${n} 間本來合適，但收入要求不含年收入 ${y}。最接近的從 ${l} 起，差 ${o}。`,
+    fr: (n, y, l, o) => `${counted("fr", n, "logement conviendrait", "logements conviendraient")}, mais les revenus demandés n’incluent pas ${y} par an. Le seuil le plus proche est de ${l}, soit ${o} de plus.`, es: (n, y, l, o) => `${n === 1 ? "Encajaría" : "Encajarían"} ${counted("es", n, "vivienda", "viviendas")}, pero los ingresos que piden no incluyen ${y} al año. El límite más cercano empieza en ${l}, ${o} más.`,
+  },
+  over: {
+    en: (n, y, l, o) => `${counted("en", n, "home", "homes")} would fit, but ${n === 1 ? "its income limits do" : "their income limits do"} not include ${y} a year. The nearest limit ends at ${l}, ${o} below that.`, "zh-Hans": (n, y, l, o) => `有 ${n} 套本来合适，但收入要求不含年收入 ${y}。最接近的上限是 ${l}，你的收入高出 ${o}。`, "zh-Hant": (n, y, l, o) => `有 ${n} 間本來合適，但收入要求不含年收入 ${y}。最接近的上限是 ${l}，你的收入高出 ${o}。`,
+    fr: (n, y, l, o) => `${counted("fr", n, "logement conviendrait", "logements conviendraient")}, mais les revenus demandés n’incluent pas ${y} par an. Le plafond le plus proche est de ${l}, soit ${o} de moins.`, es: (n, y, l, o) => `${n === 1 ? "Encajaría" : "Encajarían"} ${counted("es", n, "vivienda", "viviendas")}, pero los ingresos que piden no incluyen ${y} al año. El límite más cercano llega hasta ${l}, ${o} menos.`,
+  },
+};
 const onlyFor: Tell<[n: number, who: string]> = {
   en: (n, who) => `The ${n} that fit ${n === 1 ? "is" : "are"} only for ${who}.`, "zh-Hans": (n, who) => `符合的 ${n} 套只给${who}。`, "zh-Hant": (n, who) => `符合的 ${n} 間只給${who}。`,
   fr: (n, who) => n === 1 ? `Le seul qui convient est réservé ${who}.` : `Les ${n} qui conviennent sont réservés ${who}.`, es: (n, who) => n === 1 ? `La única que encaja es solo para ${who}.` : `Las ${n} que encajan son solo para ${who}.`,
 };
+/** The groups that a condition would let in, beyond the ones they belong to. */
+const groupsOf = (filter: FilterCost, { after }: Scene) => filter.drop.flatMap(c => c.do === "belongsTo" ? c.groups : []).filter(g => !after.brief.belongsTo.includes(g)) as Access["only"];
+/** A condition about who may apply, as an offer. It never asks anybody to say that they belong to a group. */
+function including(filter: FilterCost, scene: Scene) {
+  const { lang } = scene, names = groupsOf(filter, scene).map(g => groupName(g, lang));
+  return names.length ? includeGroup[lang](or(lang === "fr" ? names.map(name => `aux ${name}`) : names, lang)) : includeLimits[filter.drop.some(c => c.do === "people") ? "people" : "income"][lang];
+}
 /** Homes that would fit but are for somebody else: for a group, or for a household of another size or income. */
-function reservedFor(filter: FilterCost, { after, market, lang }: Scene) {
-  const n = filter.rulesOut, groups = filter.drop.flatMap(c => c.do === "belongsTo" ? c.groups : []).filter(g => !after.brief.belongsTo.includes(g)) as Access["only"];
+function reservedFor(filter: FilterCost, scene: Scene) {
+  const { after, market, lang } = scene, n = filter.rulesOut, groups = groupsOf(filter, scene), { limit } = filter;
+  if (limit) return outside[limit.off > 0 ? "under" : "over"][lang](n, money(after.brief.income!, market), money(limit.amount, market), money(Math.abs(limit.off), market));
   if (groups.length) { const names = groups.map(g => groupName(g, lang)); return onlyFor[lang](n, or(lang === "fr" ? names.map(name => `aux ${name}`) : names, lang)); }
   const who = householdLabel(after.brief, market, lang);
   return {
@@ -167,8 +229,8 @@ function reservedFor(filter: FilterCost, { after, market, lang }: Scene) {
   }[lang];
 }
 
-export function speak({ said = "", lang = "en", changes, before, after, market, homes, leftover = [] }: { said?: string; lang?: Lang; changes: Change[]; before?: Decision; after: Decision; market: Market; homes: Home[]; leftover?: string[] }): Reply {
-  const scene: Scene = { changes, before, after, market, homes, lang }, zh = isChinese(lang), gap = zh ? "" : " ", stop = zh ? "。" : ".", out: string[] = [], actions: Reply["offers"] = [];
+export function speak({ said = "", lang = "en", changes, before, after, market, homes, leftover = [], about, now: at }: { said?: string; lang?: Lang; changes: Change[]; before?: Decision; after: Decision; market: Market; homes: Home[]; leftover?: string[]; /** The home that is open, for questions about it. */ about?: Home; now?: Date }): Reply {
+  const scene: Scene = { changes, before, after, market, homes, lang, about, now: at?.getTime() }, zh = isChinese(lang), gap = zh ? "" : " ", stop = zh ? "。" : ".", out: string[] = [], actions: Reply["offers"] = [];
   // An offer that would leave the brief as it is has nothing to offer.
   const now = JSON.stringify(after.brief), reply = (offers: Reply["offers"]): Reply => ({ text: out.join(gap), offers: offers.filter(o => JSON.stringify(apply(after.brief, o.changes)) !== now) });
   const lost = or(leftover.slice(0, 2).map(words => quoted(words, lang)), lang);
@@ -183,7 +245,7 @@ export function speak({ said = "", lang = "en", changes, before, after, market, 
   else if (after.brief.income && changes.some(c => c.do === "income")) { if (after.ranked.length) out.push(mayApplyFor[lang](after.filters.find(f => f.id === "scope:income")?.rulesOut ?? 0)); out.push(staysHere[lang]); }
   else if (statesIncome(said)) out.push(incomeAside[lang]);
   if (!changes.length && !out.length && said) {
-    const told = asksCost(said) || asksWhy(said) ? answer(said, scene) : undefined;
+    const told = factAsked(said) || asksCost(said) || asksWhy(said) ? answer(said, scene) : undefined;
     out.push(told ?? (lost ? lostOnly[lang](lost) : already[lang]));
     return reply(told ? actions.slice(0, 2) : []);
   }
@@ -198,14 +260,15 @@ export function speak({ said = "", lang = "en", changes, before, after, market, 
       return reply([...closest.map(c => ({ label: c.label, changes: c.changes })), ...(drop ? [{ label: without[lang](name(drop)), changes: drop.drop }] : [])].slice(0, 3));
     }
     if (first?.kind === "scope") out.push(reservedFor(first, scene)); else out.push(none[lang] + stop + gap + (first ? orElse[lang](name(first), first.rulesOut) : twoAtLeast[lang]));
-    return reply(filters.length ? filters.slice(0, 2).map(f => ({ label: f.kind === "scope" ? belong[lang] : without[lang](name(f)), changes: f.drop })) : after.brief.musts.slice(0, 2).map(m => ({ label: without[lang](quotedMust(m, market, lang)), changes: dropMust(m) })));
+    return reply(filters.length ? filters.slice(0, 2).map(f => ({ label: f.kind === "scope" ? including(f, scene) : without[lang](name(f)), changes: f.drop })) : after.brief.musts.slice(0, 2).map(m => ({ label: without[lang](quotedMust(m, market, lang)), changes: dropMust(m) })));
   }
   if (refused) return reply(actions.slice(0, 2));
-  if (!out.length) { const first = insight(scene) ?? effect(scene); if (first) out.push(first); }
+  if (!out.length) { const first = before && before.brief.market !== after.brief.market ? effect(scene) : insight(scene) ?? effect(scene); if (first) out.push(first); }
   if (lost) { out.push(lostToo[lang](lost)); return reply(actions.slice(0, 2)); }
   const asking = after.question, again = asking && asking.id === before?.question?.id && before.brief.market === after.brief.market && before.brief.tenure === after.brief.tenure;
   const asked = asking && !again ? questionIn(asking, after.brief.tenure, market, lang) : undefined;
   if (asked) { out.push(asked.ask); return reply(asked.options); }
+  if (!out.length) out.push(updated[lang](after.ranked.length));
   return reply(actions.slice(0, 2));
 }
 

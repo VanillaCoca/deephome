@@ -5,9 +5,9 @@ const homes = (n: number) => count("fr", n, "logement", "logements");
 /** A date for "le": the first of a month is "1er". */
 const day = (text: string) => text.replace(/^1 /, "1er ");
 export const fr: Sources = {
-  title: "D’où viennent les logements, et comment nous calculons", description: "L’annonceur de chaque logement, et la façon dont DeepHome calcule le soleil, le bruit, le temps de trajet, le coût et la note.",
+  title: "Sources et méthodes de calcul", description: "L’annonceur de chaque logement, et la façon dont DeepHome calcule le soleil, le bruit, le temps de trajet, le coût et la note.",
   lead: "Chaque logement vient de l’organisme qui l’attribue, et un lien y renvoie. Le reste est notre propre calcul, à partir de cartes ouvertes. Voici comment nous procédons, et où sont les limites.",
-  nav: "Sur cette page", parts: { homes: "Logements", sun: "Soleil", noise: "Bruit", travel: "Temps de trajet", cost: "Coût", fit: "Note", licences: "Licences" }, weak: "Les limites",
+  nav: "Sur cette page", parts: { homes: "Sources des logements", sun: "Ensoleillement", noise: "Bruit", travel: "Temps de trajet", cost: "Coût mensuel", fit: "Note d’adéquation", licences: "Licences" }, weak: "Limites",
   homes: {
     how: "Nous demandons à chaque annonceur ses logements disponibles et ne gardons que les faits\u00a0: adresse, prix, surface, étage et personnes qui peuvent candidater. Nous ne reprenons ni photos ni textes. Un logement quitte DeepHome quand son annonceur le retire ou quand le dernier jour pour candidater est passé.",
     checked: (n, when) => `${homes(n)}, ${n < 2 ? "vérifié" : "vérifiés"} le ${day(when)}`,
@@ -28,14 +28,14 @@ export const fr: Sources = {
     weak: ["Les retards, les trains bondés et les stations fermées ne figurent pas dans les horaires.", "Le soir et le week-end, les départs sont moins nombreux et les trajets plus longs.", "Les fortes pentes et les rues qui obligent à faire un détour prennent plus de temps que nous n’en comptons.", "Un commerce ou un arrêt a pu ouvrir ou fermer depuis la dernière mise à jour de la carte."],
   },
   cost: {
-    how: "Le coût mensuel comprend le loyer et les charges indiqués par l’annonceur, plus ce que le loyer ne couvre pas\u00a0: l’électricité pour un logement de cette surface, et un abonnement de transport, sauf si vous pouvez aller à pied. Tout ce que nous ajoutons est signalé comme une estimation.",
+    how: "Le coût mensuel comprend le loyer et les charges indiqués par l’annonceur, plus un abonnement de transport, sauf si vous pouvez aller à pied. Tout ce que nous ajoutons est signalé comme une estimation.",
     pass: (amount, source) => `Abonnement de transport\u00a0: ${amount} par mois. Source\u00a0: ${source}.`, power: (amount, source) => `Électricité\u00a0: ${amount} par mois et par mètre carré. Source\u00a0: ${source}.`, loan: rate => `Les logements à vendre sont comparés avec un intérêt de ${rate} sur le prix total.`,
     things: "Pour savoir ce que coûte un balcon ou dix mètres carrés de plus, nous comparons les loyers d’aujourd’hui au même endroit, toutes choses égales par ailleurs. Nous n’affichons un prix que si les logements sont assez nombreux et si la réponse est nettement au-dessus de zéro, et toujours avec sa fourchette.",
-    weak: ["Vos habitudes, votre contrat et votre assurance n’y figurent pas.", "Un logement peut être plus cher pour une raison qu’aucun annonceur n’indique, comme son état ou sa vue."],
+    weak: ["L’électricité n’est comptée que là où une source est nommée ci-dessus. Partout ailleurs, elle s’ajoute.", "Vos habitudes, votre contrat et votre assurance n’y figurent pas.", "Un logement peut être plus cher pour une raison qu’aucun annonceur n’indique, comme son état ou sa vue."],
   },
   fit: {
     how: "La note dit à quel point un logement répond à ce que vous avez demandé, de 0 à 100. Chaque souhait reçoit des points selon les faits ci-dessus, et les souhaits auxquels vous tenez le plus comptent davantage. Un logement qui échoue sur un souhait que vous avez exprimé perd plus encore, et ne peut donc pas se rattraper ailleurs. L’espace et un trajet court comptent un peu pour tout le monde. Vous pouvez toujours voir ces éléments, les modifier ou les retirer.",
-    picks: "Le plus adapté est celui qui a la meilleure note dans votre budget. Le meilleur compromis est le point à partir duquel une note un peu plus haute commence à coûter beaucoup plus cher.",
+    picks: "Le plus adapté est celui qui a la meilleure note dans votre budget. Le meilleur compromis est le point à partir duquel une note un peu plus haute commence à coûter beaucoup plus cher, parmi les logements qui atteignent au moins quatre cinquièmes de la meilleure note.",
     weak: ["Un fait que personne n’indique compte comme moyen, ni pour le logement ni contre lui. Il devient une question à poser pendant la visite.", "Aucun chiffre ne dit ce que l’on ressent dans un logement. Allez le voir."],
     never: "DeepHome n’utilise jamais la criminalité, l’origine ethnique, les revenus ou d’autres faits de ce genre sur les voisins, même si on le lui demande. Ils disent peu de chose d’un logement et font du tort aux gens.",
   },

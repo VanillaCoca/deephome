@@ -176,7 +176,7 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
     const data = draftPlace ?? await bring(marketId).catch(() => undefined); if (run !== busy.current) return; if (!data) { setPhase("resting"); return; }
     const about = homeId ? data.byId.get(homeId) : undefined, base = brief ?? startBrief(data.market);
     setTurns(all => [...all, { id: ids(), kind: "said", text: said }]);
-    const heard = taken ? { changes: taken, steps: [], leftover: [], lang } : read(said, { brief: base, market: data.market, markets, about, homes: data.homes, lang });
+    const heard = taken ? { changes: taken, steps: [], leftover: [], lang } : read(said, { brief: base, market: data.market, markets, about, homes: data.homes, lang, last: turns.findLast(turn => turn.kind === "said")?.text });
     let { changes } = heard, steps: string[] = heard.steps, reply: string | undefined;
     // A sentence with an income in it stays in the browser.
     if (model && heard.leftover.length && !statesIncome(said)) {
@@ -201,7 +201,7 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
       else setMarketId(after.market); // the start page tries it once more and says so
       setPhase(version ? "answering" : "resting"); return;
     }
-    const own = speak({ said: taken ? "" : said, lang: heard.lang, changes, before: brief ? deciding(brief, data, heard.lang) : undefined, after: deciding(after, there, heard.lang), market: there.market, homes: there.homes, leftover: heard.leftover });
+    const own = speak({ said: taken ? "" : said, lang: heard.lang, changes, before: brief ? deciding(brief, data, heard.lang) : undefined, after: deciding(after, there, heard.lang), market: there.market, homes: there.homes, leftover: heard.leftover, about });
     // The first sentence has nothing behind it to protect, so its homes appear at once.
     let made: Result | undefined, at = draft?.at ?? drafts.current;
     if (!version) { at = ++drafts.current; const first: Result = { id: ids(), at: Date.now(), said, brief: after, changes, summary: summaryOf(deciding(after, there), said) }; stage(first); setTurns(all => [...all, { id: ids(), kind: "result", version: first.id }]); }

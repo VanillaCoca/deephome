@@ -38,26 +38,42 @@ A **wish** is what someone says. An **aim** is why. A **measure** is what decide
 | office, extra room | work | a room that can close, or size, with light and calm | |
 | kids, school | family | rooms, school, park, lift for the pram, calm street | |
 | dog | pets | allowed, park close by | |
-| no stairs | ease | lift or low floor | |
+| no stairs | ease | lift or low floor; for a wheelchair a lift or the street level, never a flight of stairs | |
 | new, renovated | condition | year, renovation, what it costs | the premium for new is usually the largest one |
 | storage | storage | published storage, size | |
 | fast, short queue | soon | how it is given out and how long people waited | |
-| cheap, good deal | value | total monthly cost against similar homes | rent alone hides power and travel |
+| cheap, good deal | value | total monthly cost against similar homes | rent alone hides what the trips cost |
 
 The table lives in code as one knowledge base: words in English, Chinese, French and Swedish at least, the measure, the
 score, the sentence that explains it, the question to ask at a viewing, and the better lever. The model never invents a
 measure. New knowledge is a row, not a prompt.
 
+### What a "no" means
+
+- **A place to leave out** is a condition of its own (`notArea`), next to the places somebody wants (`area`). "Anywhere but
+  Kista" hides exactly the homes that "in Kista" shows. The last word on a place counts. Work may stay where nobody wants to
+  live. "Not only in Kista" and "it need not be Kista" say nothing against it.
+- **"Cannot" and "not more than" set a limit.** They never raise one.
+- **Income is not rent.** An amount with a word for pay on either side of it, or an amount a year or before tax, is what
+  somebody earns. "No, 5200 a month" corrects what was said last (`last` in the reader's context).
+- **Years in the public queue** are a condition too (`queue`): homes that similar ones needed more years for are left out.
+  Only Stockholm publishes those years. Elsewhere the reply says that they rule nothing out.
+- Two numbers with a comma between them stay two numbers when the second has a unit of its own.
+- Another city keeps the budget when the money is the same. When it is not, the reply says that the budget starts over.
+
+`eval/engine.ts` holds a sentence for each of these in every language.
+
 ### The budget is the centre
 
-- `cost` is the monthly total: rent plus the fees and living costs it leaves out. Estimates are marked as estimates and
-  their source is shown.
+- `cost` is the monthly total: rent, the fees the publisher states, and what we have a sourced figure for: a transit pass in
+  every city, electricity in none yet. No text may say that something is counted where its market has no figure. Estimates
+  are marked as estimates and their source is shown.
 - `fit` is how well a home serves the aims, 0 to 100. Three fifths are the weighted mean of every aim. The rest is the
   weighted geometric mean of what the person said themself, so a home that fails at one wish cannot make up for it with
   the others. Space and a short trip count a little for everyone, visibly, until they are removed.
 - The **frontier** is the set of homes where paying less means getting less. Anything else is a worse deal by definition.
 - Three picks at most: **best** (highest fit inside the budget), **value** (the knee of the frontier, where the next bit of
-  fit starts to cost the most) and **stretch** (only when up to 12% more money buys at least 6 points; otherwise say
+  fit starts to cost the most, among homes with at least four fifths of the best fit) and **stretch** (only when up to 12% more money buys at least 6 points; otherwise say
   plainly that more money buys nothing better today).
 - Without a budget, show the frontier and ask for it. It is the first question unless the person already said it.
 
@@ -82,15 +98,34 @@ of the list, and it always shows results first.
 
 - A fact is published, computed or unknown, and the interface shows which. Unknown never counts against a home; it lowers
   certainty and becomes a question to ask at the viewing.
+- When nobody here publishes a condition, such as step-free access, it hides no home, and the reply says so and what to ask.
+- A home closes at the end of its last day on the clocks of the place (`closesAt`), or earlier when its publisher says so. A
+  closed home is in no count.
+- A floor under the street is called that, and not street level.
+- A card says each fact once. The trip to the place somebody named is always among the facts, also when it is an ordinary one.
 - Publishers rarely say which way a home faces. The sun is given for each side of the building.
 - No crime, ethnicity, income or similar facts about neighbours, in any market, not even on request. Say why.
 - Restricted homes (students, seniors, income limits) are hidden unless the person belongs, and the count is shown.
 - Where every home has an income limit (Helsinki, New York) nothing is hidden for it. The page asks for the size of the
   household and its income, and then shows only homes it may apply for. The income decides who can apply and never the order.
   It stays in the browser: the address of a search leaves it out and a sentence that contains it never goes to the model.
+  When the income is outside every limit, the reply says how far the nearest one is. No button asks anybody to say something
+  about themself that is not true.
 - When nothing meets every condition, say how far off the nearest home is and offer that step first: "The closest is 41 min
   from KTH", with a button for 45 minutes. Dropping a condition comes second.
 - Never rank by anything the publisher or DeepHome earns from.
+
+### Questions about the open home
+
+"How long is the queue?", "When is the last day?", "Is electricity included?", "How big is it?", "Which floor?" are answered
+from the data of the home that is open (`src/engine/facts.ts`). They change nothing. What its publisher does not state is
+said to be unknown, and "not listed as included" is not the same as "not included".
+
+### Titles, labels and offers
+
+Everything short that the engine writes for a heading, a chip or a button says at a glance what it is, in formal words, as a
+noun or a verb with a noun: "Remove “Balcony”", "Raise the budget to 9 500 kr", "Include homes for students". Sentences in a
+reply stay plain speech. No change is answered with silence.
 
 ### The model
 

@@ -247,3 +247,88 @@ export const freshSimplified: Sentence[] = [
   { say: "不要华人太多的小区", want: "" },
   { say: "搬到哥德堡，预算九千", want: "market=gothenburg, budget=9000" },
 ];
+
+/**
+ * What the product audit of 25 December 2026 heard people say and the reader got wrong: places they do not want, limits
+ * said with a "cannot", an income behind its amount, children next to adults, two numbers with a comma between them, and
+ * the same budget in another city. The reader got 12 of these 67 before it was corrected.
+ */
+export const auditedEnglish: Sentence[] = [
+  { say: "I don't want to live in Kista", want: "not area=Kista" },
+  { say: "anywhere but Kista, 2 rooms", want: "not area=Kista, rooms>=2" },
+  { say: "I'd rather not live in Kista or Tensta, under 12 000", want: "not area=Kista+Tensta, budget=12000" },
+  { say: "Södermalm but not Kista, quiet", want: "area=Södermalm, not area=Kista, quiet" },
+  { say: "but I don't want to live in Kista", after: "I work in Kista", want: "not area=Kista" },
+  { say: "my rent can't be more than 9000 kr", want: "budget=9000" },
+  { say: "I can't afford more than $1,500", in: "newYork", want: "budget=1500" },
+  { say: "rent shouldn't be over 9000 kr, I can't travel more than 40 minutes to KTH", want: "budget=9000, goTo=KTH, KTH<=40" },
+  { say: "I can't pay more", after: "under 9 000 kr", want: "" },
+  { say: "two of us, 3000 euros a month income", in: "helsinki", want: "people=2" },
+  { say: "$32k salary, studio", in: "newYork", want: "rooms<=0" },
+  { say: "2 adults and 2 kids, max 15 000", want: "people=4, family, budget=15000" },
+  { say: "up to 14000, 30 minutes to KTH", want: "budget=14000, goTo=KTH, KTH<=30" },
+  { say: "max 14 000,30 min to KTH", want: "budget=14000, goTo=KTH, KTH<=30" },
+  { say: "2 rooms, I have 3 years in the queue", want: "queue<=3, rooms>=2" },
+  { say: "try Gothenburg", after: "quiet, under 9000 kr", want: "market=gothenburg, budget=9000" },
+  { say: "try Helsinki", after: "quiet, under 9000 kr", want: "market=helsinki" },
+];
+export const auditedSimplified: Sentence[] = [
+  { say: "不想住在Kista", want: "not area=Kista" },
+  { say: "除了Kista和Tensta都可以，两室", want: "not area=Kista+Tensta, rooms>=2" },
+  { say: "要Södermalm，不要Kista", want: "area=Södermalm, not area=Kista" },
+  { say: "Kista不考虑，安静一点", want: "not area=Kista, quiet" },
+  { say: "房租不能高于9000", want: "budget=9000" },
+  { say: "超过9000的不要", want: "budget=9000" },
+  { say: "两个人，每月3000欧元收入", in: "helsinki", want: "people=2" },
+  { say: "两个大人两个孩子，最多一万五", want: "people=4, family, budget=15000" },
+  { say: "明亮安静，两个人住，最多 14000，30 分钟到 KTH", want: "light, quiet, people=2, budget=14000, goTo=KTH, KTH<=30" },
+  { say: "最多14000，2室，50平米", want: "budget=14000, rooms>=2, size>=50" },
+  { say: "我排了3年队，两室", want: "queue<=3, rooms>=2" },
+  { say: "换到哥德堡", after: "预算九千", want: "market=gothenburg, budget=9000" },
+];
+export const auditedTraditional: Sentence[] = [
+  { say: "不想住在Kista那邊", want: "not area=Kista" },
+  { say: "不要推薦Kista的房子，兩房", want: "not area=Kista, rooms>=2" },
+  { say: "租金不可以超過9000", want: "budget=9000" },
+  { say: "超過9000就付不起了", want: "budget=9000" },
+  { say: "兩個人，每月 3000 歐元的收入", in: "helsinki", want: "people=2" },
+  { say: "兩個大人兩個小孩", want: "people=4, family" },
+  { say: "明亮安靜，兩個人住，最多 14000，30 分鐘到 KTH", want: "light, quiet, people=2, budget=14000, goTo=KTH, KTH<=30" },
+  { say: "我有五年的排隊時間", want: "queue<=5" },
+  { say: "換到哥德堡", after: "預算九千", want: "market=gothenburg, budget=9000" },
+];
+export const auditedFrench: Sentence[] = [
+  { say: "je ne veux pas habiter à Kista", want: "not area=Kista" },
+  { say: "partout sauf à Kista, 2 pièces", want: "not area=Kista, rooms>=2" },
+  { say: "à Södermalm, pas à Kista ni à Tensta", want: "area=Södermalm, not area=Kista+Tensta" },
+  { say: "je ne peux pas payer plus de 9000", want: "budget=9000" },
+  { say: "le loyer ne peut pas dépasser 9 000 kr", want: "budget=9000" },
+  { say: "nous sommes deux, 3000 euros de revenus par mois", in: "helsinki", want: "people=2" },
+  { say: "2 adultes et 2 enfants, 15 000 maximum", want: "people=4, family, budget=15000" },
+  { say: "jusqu'à 14 000, 30 minutes de KTH", want: "budget=14000, goTo=KTH, KTH<=30" },
+  { say: "jusqu'à 14000,2 pièces", want: "budget=14000, rooms>=2" },
+  { say: "j'ai 3 ans d'attente", want: "queue<=3" },
+  { say: "plutôt à Göteborg", after: "moins de 9 000 kr", want: "market=gothenburg, budget=9000" },
+];
+export const auditedSpanish: Sentence[] = [
+  { say: "no quiero vivir en Kista", want: "not area=Kista" },
+  { say: "cualquier zona menos Kista, 2 habitaciones", want: "not area=Kista, rooms>=2" },
+  { say: "en Södermalm pero no en Kista", want: "area=Södermalm, not area=Kista" },
+  { say: "no puedo pagar más de 9000", want: "budget=9000" },
+  { say: "mi alquiler no puede superar los 9.000", want: "budget=9000" },
+  { say: "no puedo pagar más", after: "menos de 9.000", want: "" },
+  { say: "somos dos, 3000 euros de ingresos al mes", in: "helsinki", want: "people=2" },
+  { say: "2 adultos y 2 niños, máximo 15.000", want: "people=4, family, budget=15000" },
+  { say: "hasta 14000, 30 minutos a KTH", want: "budget=14000, goTo=KTH, KTH<=30" },
+  { say: "tengo 3 años de espera", want: "queue<=3" },
+  { say: "mejor en Gotemburgo", after: "menos de 9.000", want: "market=gothenburg, budget=9000" },
+];
+export const auditedSwedish: Sentence[] = [
+  { say: "jag vill inte bo i Kista", want: "not area=Kista" },
+  { say: "överallt utom Kista, 2 rok", want: "not area=Kista, rooms>=2" },
+  { say: "jag kan inte betala mer än 9000", want: "budget=9000" },
+  { say: "vi är två vuxna och ett barn", want: "people=3, family" },
+  { say: "max 14 000, 30 min till KTH", want: "budget=14000, goTo=KTH, KTH<=30" },
+  { say: "30 000 kr i månadslön, två rum", want: "rooms>=2" },
+  { say: "jag har 3 års kötid", want: "queue<=3" },
+];

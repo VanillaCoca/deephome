@@ -1,4 +1,4 @@
-import { decide, marketName, money, startBrief } from "@/src/engine";
+import { closesAt, decide, marketName, money, startBrief } from "@/src/engine";
 import type { Home, Market } from "@/src/engine/types";
 import { countryOf, numbers, type Lang } from "@/src/i18n";
 import { messages } from "@/src/messages";
@@ -25,4 +25,6 @@ export function checkedLabel({ checkedAt, timeZone }: Pick<Market, "checkedAt" |
   return day ? new Date(day + "T12:00:00Z").toLocaleDateString(numbers[lang], { day: "numeric", month: "long", timeZone: "UTC" })
     : new Date(checkedAt).toLocaleString(numbers[lang], { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone });
 }
-export const isClosed = (home: Home) => home.expiresAt != null && Date.parse(home.expiresAt) < Date.now();
+export const isClosed = (home: Home, market: Market) => closesAt(home, market) < Date.now();
+/** The homes somebody can still apply for now. The rest closed after the last check. */
+export const openIn = ({ homes, closes = [] }: Market, now = Date.now()) => homes - closes.reduce((sum, [at, n]) => at < now ? sum + n : sum, 0);

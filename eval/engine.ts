@@ -7,7 +7,7 @@ import path from "node:path";
 import { apply, decide, read, startBrief, type Brief, type Change, type Home, type Market } from "../src/engine";
 import { meanSun } from "../src/engine/knowledge";
 import type { Lang } from "../src/i18n";
-import { french, freshFrench, freshSimplified, freshSpanish, freshTraditional, simplified, spanish, traditional, type Sentence } from "./sentences";
+import { auditedEnglish, auditedFrench, auditedSimplified, auditedSpanish, auditedSwedish, auditedTraditional, french, freshFrench, freshSimplified, freshSpanish, freshTraditional, simplified, spanish, traditional, type Sentence } from "./sentences";
 
 const folder = path.join(__dirname, "..", "public", "markets"), json = (name: string) => JSON.parse(readFileSync(path.join(folder, name), "utf8"));
 const { market, homes } = json("stockholm.json") as { market: Market; homes: Home[] };
@@ -37,7 +37,7 @@ export function short(changes: Change[]): string[] {
         const m = c.must;
         if (m.key === "rooms") return m.min == null ? "rooms<=" + m.max : m.max == null ? "rooms>=" + m.min : `rooms=${m.min}-${m.max}`;
         if (m.key === "size") return "size>=" + Math.round(m.min); if (m.key === "floor") return "floor>=" + m.min;
-        if (m.key === "area") return "area=" + m.names.join("+"); if (m.key === "feature") return (m.want ? "" : "no ") + m.feature;
+        if (m.key === "area") return "area=" + m.names.join("+"); if (m.key === "notArea") return "not area=" + m.names.join("+"); if (m.key === "queue") return "queue<=" + m.years; if (m.key === "feature") return (m.want ? "" : "no ") + m.feature;
         return `${m.to.name}<=${m.minutes}`;
       }
     }
@@ -179,6 +179,7 @@ const split = [cases.findIndex(x => x.say.startsWith("大窗户")), cases.findIn
 const tables: [name: string, list: Case[], answer?: Lang][] = [
   ["English", cases.slice(0, split[0]), "en"], ["Simplified", [...cases.slice(split[0], split[1]), ...from(simplified)], "zh-Hans"], ["Traditional", from(traditional), "zh-Hant"], ["French", from(french), "fr"], ["Spanish", from(spanish), "es"],
   ["Swedish, Finnish, mixed", cases.slice(split[1])], ["second set", fresh], ["second set, French", from(freshFrench), "fr"], ["second set, Spanish", from(freshSpanish), "es"], ["second set, Traditional", from(freshTraditional), "zh-Hant"], ["second set, Simplified", from(freshSimplified), "zh-Hans"],
+  ["audit, English", from(auditedEnglish), "en"], ["audit, Simplified", from(auditedSimplified), "zh-Hans"], ["audit, Traditional", from(auditedTraditional), "zh-Hant"], ["audit, French", from(auditedFrench), "fr"], ["audit, Spanish", from(auditedSpanish), "es"], ["audit, Swedish", from(auditedSwedish)],
 ];
 let right = 0, wanted = 0, given = 0, all = 0, ok = 0; const misses: string[] = [], scores: string[] = [];
 const base = homes.find(h => h.price && h.size)!;

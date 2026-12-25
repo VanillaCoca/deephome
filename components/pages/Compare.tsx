@@ -5,7 +5,7 @@ import { RiArrowLeftLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Plan } from "@/components/plan/Plan";
 import { useText } from "@/components/preferences/Language";
-import { givenOut, homeFacts } from "@/src/engine";
+import { floorName, givenOut, homeFacts } from "@/src/engine";
 import type { Home, Market } from "@/src/engine/types";
 import type { Lang } from "@/src/i18n";
 import { cx } from "@/utils/cx";
@@ -19,7 +19,7 @@ const Under = ({ children }: { children: ReactNode }) => <span className="mt-0.5
 const rows: [label: keyof Messages["saved"]["rows"], value: (home: Home, market: Market, t: T) => ReactNode | undefined][] = [
   ["cost", (home, market, t) => { const { main, unit, parts } = costOf(home, market, t.lang); return <><span className="text-headline-medium">{main}</span> <span className="block text-text-secondary sm:inline">{unit}</span>{parts.length > 0 && <Under>{t.list(parts)}</Under>}</>; }],
   ["size", (home, market, t) => { const [main, ...more] = homeFacts({ ...home, floor: undefined }, market, t.lang); return main && <>{main}{more.map(line => <Under key={line}>{line}</Under>)}</>; }],
-  ["floor", (home, _, { saved: t }) => home.floor != null && <>{home.floor <= 0 ? t.street : t.floors(home.floor, home.floors ?? undefined)}{home.features.lift != null && <Under>{home.features.lift ? t.lift : t.noLift}</Under>}</>],
+  ["floor", (home, _, { lang, saved: t }) => home.floor != null && <>{floorName(home.floor, lang, home.floors)}{home.features.lift != null && <Under>{home.features.lift ? t.lift : t.noLift}</Under>}</>],
   ["sun", (home, _, t) => sunOf(home, t.lang)],
   ["centre", (home, market, t) => home.place.transit && <>{t.home.minutes(home.place.transit.toCentre)}<Under>{market.centre.name}</Under></>],
   ["given", (home, market, t) => { const [way, ...more] = givenOut(home, market, t.lang); return <>{way}{more.map(line => <Under key={line}>{line}</Under>)}</>; }],

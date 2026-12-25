@@ -45,7 +45,8 @@ function mustFrom(raw: any, market: Market, place: (raw: any) => Place | undefin
     case "rooms": { const min = between(raw.min, 0, 12) ? raw.min : undefined, max = between(raw.max, 0, 12) ? raw.max : undefined; return min == null && max == null ? undefined : { key: "rooms", ...(min == null ? {} : { min }), ...(max == null ? {} : { max }), said }; }
     case "size": return between(raw.min, 5, 1000) ? { key: "size", min: raw.min, said } : undefined;
     case "floor": return between(raw.min, 0, 80) ? { key: "floor", min: Math.round(raw.min), said } : undefined;
-    case "area": { const names = (Array.isArray(raw.names) ? raw.names : []).filter((n: unknown) => typeof n === "string" && n.length < 80 && (!areas || areas.has(n.toLowerCase()))).slice(0, 12); return names.length ? { key: "area", names, said } : undefined; }
+    case "area": case "notArea": { const names = (Array.isArray(raw.names) ? raw.names : []).filter((n: unknown) => typeof n === "string" && n.length < 80 && (!areas || areas.has(n.toLowerCase()))).slice(0, 12); return names.length ? { key: raw.key as "area" | "notArea", names, said } : undefined; }
+    case "queue": return between(raw.years, 0, 60) ? { key: "queue", years: raw.years, said } : undefined;
     case "feature": return FEATURES.includes(raw.feature) && typeof raw.want === "boolean" ? { key: "feature", feature: raw.feature, want: raw.want, said } : undefined;
     case "commute": { const to = place(raw.to); return to && between(raw.minutes, 1, 240) ? { key: "commute", to, minutes: Math.round(raw.minutes), said } : undefined; }
     default: return undefined;
@@ -67,6 +68,7 @@ export function briefFrom(raw: any, market: Market): Brief {
   };
 }
 
+const MUSTS: Must["key"][] = ["rooms", "size", "floor", "area", "notArea", "queue", "feature", "commute"];
 const said = { type: "string", description: "The person's own words for this" };
 const of = (kind: string, properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, properties: { do: { const: kind }, ...properties }, required: ["do", ...required] });
 const must = (key: string, properties: Record<string, unknown>, required = Object.keys(properties)) => of("must", { must: { type: "object", additionalProperties: false, properties: { key: { const: key }, ...properties, said }, required: ["key", ...required, "said"] } });
@@ -79,9 +81,9 @@ export const changeTool = {
     properties: { changes: { type: "array", maxItems: 8, items: { anyOf: [
       of("budget", { amount: number(1, 1e9), said }),
       must("rooms", { min: number(0, 12), max: number(0, 12) }, []), must("size", { min: number(5, 1000) }), must("floor", { min: number(0, 80) }),
-      must("area", { names: { type: "array", items: { type: "string" }, maxItems: 12 } }), must("feature", { feature: { enum: FEATURES }, want: { type: "boolean" } }),
+      must("area", { names: { type: "array", items: { type: "string" }, maxItems: 12 } }), must("notArea", { names: { type: "array", items: { type: "string" }, maxItems: 12 } }), must("queue", { years: number(0, 60) }), must("feature", { feature: { enum: FEATURES }, want: { type: "boolean" } }),
       must("commute", { to: { type: "string", description: "The exact name of a listed place" }, minutes: number(1, 240) }),
-      of("dropMust", { key: { enum: ["rooms", "size", "floor", "area", "feature", "commute"] }, feature: { enum: FEATURES } }, ["key"]),
+      of("dropMust", { key: { enum: MUSTS }, feature: { enum: FEATURES } }, ["key"]),
       of("aim", { aim: { type: "object", additionalProperties: false, properties: { id: { enum: AIMS }, weight: number(0, 1), mode: { type: "string" }, said }, required: ["id", "weight", "said"] } }),
       of("dropAim", { id: { enum: AIMS } }), of("goTo", { place: { type: "string", description: "The exact name of a listed place" } }), of("people", { count: number(1, 12) }),
     ] } } },
@@ -94,7 +96,7 @@ export function changesFrom(raw: any, { market, homes }: MarketData): Change[] {
     switch (c?.do) {
       case "budget": return between(c.amount, 1, 1e9) ? [{ do: "budget", amount: Math.round(c.amount), said: words(c.said) }] : [];
       case "must": { const checked = mustFrom(c.must, market, name => placeNamed(name, market), areas); return checked ? [{ do: "must", must: checked }] : []; }
-      case "dropMust": return ["rooms", "size", "floor", "area", "feature", "commute"].includes(c.key) && (c.key !== "feature" || FEATURES.includes(c.feature)) ? [{ do: "dropMust", key: c.key, ...(c.key === "feature" ? { feature: c.feature } : {}) }] : [];
+      case "dropMust": return MUSTS.includes(c.key) && (c.key !== "feature" || FEATURES.includes(c.feature)) ? [{ do: "dropMust", key: c.key, ...(c.key === "feature" ? { feature: c.feature } : {}) }] : [];
       case "aim": { const checked = aimFrom(c.aim); return checked ? [{ do: "aim", aim: checked }] : []; }
       case "dropAim": return AIMS.includes(c.id) ? [{ do: "dropAim", id: c.id }] : [];
       case "goTo": { const place = placeNamed(c.place, market); return place ? [{ do: "goTo", place }] : []; }
@@ -183,7 +185,8 @@ export async function* converse(body: { text: string; lang?: Lang; brief?: unkno
   const page = body.lang ?? "en", markets = await deps.markets(), asked = (body.brief as Brief | undefined)?.market, first = markets.find(m => m.id === asked) ?? markets[0];
   let data = first && await deps.load(first.id); if (!data) { yield { type: "error", message: noHomes[page] }; return; }
   const text = body.text.slice(0, 800), brief = briefFrom(body.brief, data.market), about = typeof body.about === "string" ? body.about : (body.about as Home | undefined)?.id;
-  const heard = read(text, { brief, market: data.market, markets, homes: data.homes, about: data.homes.find(h => h.id === about), lang: page }), { lang } = heard;
+  const open = data.homes.find(h => h.id === about), last = (Array.isArray(body.history) ? body.history : []).findLast((h: any) => h?.role === "user"), earlier = last && words(last.text, 800);
+  const heard = read(text, { brief, market: data.market, markets, homes: data.homes, about: open, lang: page, last: earlier || undefined }), { lang } = heard;
   for (const step of heard.steps) yield { type: "step", text: step };
   yield { type: "changes", changes: heard.changes };
 
@@ -207,6 +210,6 @@ export async function* converse(body: { text: string; lang?: Lang; brief?: unkno
       }
     } catch { /* the engine answers instead */ }
   }
-  yield { type: "text", delta: reply ?? speak({ said: text, lang, changes, before, after, market: data.market, homes: data.homes, leftover }).text };
+  yield { type: "text", delta: reply ?? speak({ said: text, lang, changes, before, after, market: data.market, homes: data.homes, leftover, about: open, now: deps.now }).text };
   yield { type: "done", by: reply ? "model" : "engine" };
 }

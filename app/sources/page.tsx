@@ -4,7 +4,7 @@ import { Plan } from "@/components/plan/Plan";
 import { homesOf, markets, plansOf } from "@/components/pages/homes";
 import { Page } from "@/components/pages/Page";
 import { Title } from "@/components/pages/parts";
-import { checkedLabel, placeName } from "@/components/pages/facts";
+import { checkedLabel, openIn, placeName } from "@/components/pages/facts";
 import { pageLang } from "@/lib/language";
 import { money } from "@/src/engine";
 import { numbers } from "@/src/i18n";
@@ -59,7 +59,7 @@ export default async function SourcesPage() {
       <p>{t.homes.how}</p>
       <ul>{markets.map(market => <li key={market.id} className="grid gap-x-6 gap-y-0.5 border-t border-separator-border py-4 text-body-regular sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
         <h3 className="text-body-medium text-text-primary">{placeName(market, lang)}</h3><p><Out href={market.source.url}>{market.source.name}</Out></p>
-        <p className="tabular-nums sm:text-end"><time dateTime={market.checkedAt}>{t.homes.checked(market.homes, checkedLabel(market, lang))}</time></p>
+        <p className="tabular-nums sm:text-end"><time dateTime={market.checkedAt}>{t.homes.checked(openIn(market), checkedLabel(market, lang))}</time></p>
       </li>)}</ul>
       <p>{t.homes.groups}</p>
     </Part>

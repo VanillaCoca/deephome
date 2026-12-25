@@ -10,4 +10,4 @@ export { apply, chips, startBrief } from "./brief";
 export { commonTo, costOf, decide, mayApply, mustLabel } from "./decide";
 export { compare, speak } from "./speak";
 export { aimLabel, knowledge, minutesTo, type Knowledge } from "./knowledge";
-export { accessLabel, againstLabel, dayLabel, givenOut, groupName, homeFacts, marketName, money, monthly, regionName, sideName, sizeLabel } from "./words";
+export { accessLabel, againstLabel, closesAt, dayLabel, floorName, givenOut, groupName, homeFacts, marketName, money, monthly, regionName, sideName, sizeLabel } from "./words";

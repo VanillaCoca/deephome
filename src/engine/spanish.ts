@@ -2,6 +2,11 @@
 const of = "(?: (?:del|de la|de las|de los|de un|de una|de|al|a la|a los|a las|a))";
 const the = "(?:(?:el|la|los|las|mi|nuestro|nuestra|un|una) )?";
 export const spanish = String.raw`
+anywhere = (?:en )?(?:cualquier (?:sitio|lugar|parte|zona|barrio|area)|todas partes|donde sea|todo(?= (?:menos|excepto|salvo) )|todos lados)
+except = (?:menos|fuera|en otro (?:sitio|lugar) que|lejos)(?: (?:de|en))?(?= (?:el |la )?[\ue100-\ue1ff])
+not an option = ni hablar|ni de broma|ni loc[oa]|de ninguna manera
+cant pay more = no (?:me |nos )?(?:puedo|podemos|podria|podriamos|quiero|queremos) (?:pagar|gastar|poner|subir|llegar a|permitirme|permitirnos)(?: (?:el|mi) presupuesto)?(?: un (?:poco|centimo))? mas(?! (?:de|que|\d))
+no more than = no (?:quiero que |queremos que )?(?:(?:me|nos|se) )?(?:puedo|podemos|puede|pueden|podria|podriamos|quiero|queremos|quisiera|debo|debe|deberia|debemos|voy a|vamos a|pienso|cueste|pase|suba)(?: (?:de|que|ser|estar|costar|cueste|pagar|gastar|pasar|pasarme|pasarnos|subir|llegar|ir|permitirme|permitirnos|superar|exceder|sobrepasar|a|el|la|un|alquiler|renta))* (?:(?:mas|arriba|por encima|mas alla|mayor) (?:de|del|que)|superior a)(?: los| las)?|no (?:puede|pueden|debe|deberia|podemos|puedo|quiero|queremos)(?: de)? (?:pasar(?:me|nos)? de|superar|exceder|sobrepasar)(?: los| las)?
 no pets = (?:que )?no (?:se )?(?:admit|acept|permit)(?:a|an|e|en) (?:mascotas?|animales)
 hate stairs = (?:me|nos) cuestan? (?:mucho )?(?:subir )?(?:las )?escaleras
 no budget limit = (?:sin|no hay|ningun) (?:limite|tope)(?: (?:de|en el))? ?(?:presupuesto|precio|gasto|alquiler)?|presupuesto (?:ilimitado|abierto|libre)|${the}(?:presupuesto|precio|alquiler|dinero) (?:me |nos )?(?:da igual|no (?:me |nos )?importa|no es (?:un )?problema|es lo de menos|es flexible)|(?:me |nos )?(?:da igual|no (?:me |nos )?importa) ${the}(?:presupuesto|precio|alquiler|dinero)|cualquier (?:precio|presupuesto)
@@ -34,7 +39,7 @@ lower the budget by = (?:baj|reduc|reduzc|dismin)(?:a|ar|e|ir|o|amos|uir|uye) (?
 lower the budget to = (?:baj|reduc|reduzc|dismin)(?:a|ar|e|ir|o|amos|uir|uye) (?:(?:el|mi|nuestro) presupuesto )?(?:a|hasta)(?: los| las)?(?= ?\d)
 cheapest = (?:el|la|los|las|lo) mas (?:barat[oa]s?|economic[oa]s?)(?: posible)?|al mejor precio
 cheaper = (?:pagar|gastar) menos(?! de ?\d)|(?:mucho |bastante |algo )?mas (?:barat[oa]s?|economic[oa]s?|asequibles?)|menos car[oa]s?|mejor precio|(?:baj|reduc)(?:a|ar|e|ir)(?: un poco)? (?:el|mi|nuestro) (?:precio|alquiler|presupuesto)
-too expensive = (?:demasiado|muy|tan|bastante) (?:car[oa]s?|costos[oa]s?)|car[oa]s?|carisim[oa]s?|(?:fuera|por encima)(?: de)?(?: (?:mi|nuestro|el|del))? presupuesto|se (?:me|nos) (?:va|sale|pasa) de(?:l)? (?:presupuesto|precio)|(?:supera|pasa)(?: de)? (?:mi|nuestro|el) presupuesto
+too expensive = no (?:me |nos )?(?:puedo|podemos) (?:pagar|gastar|permitir) (?:tanto|eso)|(?:demasiado|muy|tan|bastante) (?:car[oa]s?|costos[oa]s?)|car[oa]s?|carisim[oa]s?|(?:fuera|por encima)(?: de)?(?: (?:mi|nuestro|el|del))? presupuesto|se (?:me|nos) (?:va|sale|pasa) de(?:l)? (?:presupuesto|precio)|(?:supera|pasa)(?: de)? (?:mi|nuestro|el) presupuesto
 good value = (?:buena |mejor )?relacion calidad precio|buen(?:a|os)? (?:precios?|oferta|trato)|gangas?|chollos?
 tight budget = (?:poco|bajo) presupuesto|presupuesto (?:ajustado|limitado|bajo|reducido|justo)
 up to = hasta(?: (?:los|las|unos|unas))?
@@ -92,8 +97,10 @@ metro = metro|tranvia|subte
 station = (?:estacion(?:es)?|paradas?|boca)(?: de(?:l)? (?:metro|tren|bus|autobus|tranvia))?
 commute = trayectos?|desplazamientos?|tiempo de (?:viaje|trayecto)|viaje
 to = para (?:ir|llegar) (?:a|al|hasta)
+i dont work = (?:(?:yo|nosotros) )?(?:ya )?no (?:trabaj(?:o|amos)|estudi(?:o|amos))
 i work = (?:(?:yo|y|que|nosotros) )*(?:trabaj(?:o|amos|ando)|curro)(?! (?:desde|en) casa)
 i study = (?:(?:yo|y|que|nosotros) )*(?:estudi(?:o|amos|ando|are)(?= en )|voy a (?:la )?(?:clase|universidad)(?= en ))
+live = vivir|mudar(?:me|nos)|alojar(?:me|nos)
 home office = (?:(?:un|una|para|hacer) )*(?:teletrabaj(?:o|ar|amos)|despachos?|escritorio|oficina en casa|(?:espacio|sitio|zona|rincon|habitacion|cuarto|lugar) (?:para|de) (?:trabajar|trabajo|estudio|estudiar))|trabaj(?:o|ar|amos|ando) (?:mucho )?(?:desde|en) casa
 from my office = (?:del|de mi|de la|de nuestra|de nuestro) (?:oficina|trabajo|curro)
 to my office = (?:hasta |a |al )(?:(?:el|mi|la|nuestra|nuestro) )?(?:oficina|trabajo|curro)
@@ -205,6 +212,7 @@ especially = sobre todo|especialmente|en especial
 more = mas|adicional(?:es)?
 less = menos
 floor = plantas?
+be = estar|ser
 flat = pisos?|apartamentos?|departamentos?|viviendas?|deptos?|inmuebles?
 house = casas?|chalets?|adosados?
 studio = (?:apartamento |piso )?(?:estudios?|monoambientes?|loft)
@@ -236,4 +244,4 @@ of = del|de
 a = una?|unos|unas
 it = eso|esto|ello|se`;
 
-export const spanishFiller = "va van pagar majo maja tienes teneis tienen tiene hay existe sabes hola buenas buenos dias tardes gracias por favor porfa si vale ok te le les tu su sus todo toda todos todas bien buen buena bueno bonito bonita lindo linda ser estar tener haber hacer encontrar encuentra encuentrame muestra muestrame mostrar ensena ensename dame ponme propon ver ve vamos otro otra otros otras cosa algo alguna alguno algun alguien tambien entonces pues ahora luego mejor asi solo solamente tipo cuando donde porque cual cualquier mismo posible idea vivir mudar mudarme mudarnos residencia edificio bloque ciudad pueblo lugar sitio lado nivel unos unas aproximado proyecto plena pleno ano anos mes meses dia dias semana aun aqui noche demas al final sigue siendo resto negociable cambiar cambia cambiemos disponible disponibles comodo comoda acogedor acogedora agradable muy mas demasiado haya pueda podria seria sera fuera hasta puedo podemos quiza ya eso esa ese esos esas esto entre max min tan tanto mucho mucha muchos muchas poco poca persona personas";
+export const spanishFiller = "uso usamos va van pagar majo maja tienes teneis tienen tiene hay existe sabes hola buenas buenos dias tardes gracias por favor porfa si vale ok te le les tu su sus todo toda todos todas bien buen buena bueno bonito bonita lindo linda ser estar tener haber hacer encontrar encuentra encuentrame muestra muestrame mostrar ensena ensename dame ponme propon ver ve vamos otro otra otros otras cosa algo alguna alguno algun alguien tambien entonces pues ahora luego mejor asi solo solamente tipo cuando donde porque cual cualquier mismo posible idea vivir mudar mudarme mudarnos residencia edificio bloque ciudad pueblo lugar sitio lado nivel unos unas aproximado proyecto plena pleno ano anos mes meses dia dias semana aun aqui noche demas al final sigue siendo resto negociable cambiar cambia cambiemos disponible disponibles comodo comoda acogedor acogedora agradable muy mas demasiado haya pueda podria seria sera fuera hasta puedo podemos quiza ya eso esa ese esos esas esto entre max min tan tanto mucho mucha muchos muchas poco poca persona personas";

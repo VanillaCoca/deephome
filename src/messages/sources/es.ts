@@ -3,9 +3,9 @@ import type { Sources } from "./en";
 
 const homes = (n: number) => count("es", n, "vivienda", "viviendas");
 export const es: Sources = {
-  title: "De dónde vienen las viviendas y cómo calculamos", description: "El anunciante de cada vivienda y la forma en que DeepHome calcula el sol, el ruido, el tiempo de trayecto, el coste y la nota.",
+  title: "Fuentes y métodos de cálculo", description: "El anunciante de cada vivienda y la forma en que DeepHome calcula el sol, el ruido, el tiempo de trayecto, el coste y la nota.",
   lead: "Cada vivienda viene de la organización que la adjudica y lleva un enlace a ella. El resto es cálculo nuestro a partir de mapas abiertos. Aquí explicamos cómo lo hacemos y dónde se queda corto.",
-  nav: "En esta página", parts: { homes: "Viviendas", sun: "Sol", noise: "Ruido", travel: "Trayecto", cost: "Coste", fit: "Nota", licences: "Licencias" }, weak: "Dónde se queda corto",
+  nav: "En esta página", parts: { homes: "Fuentes de las viviendas", sun: "Horas de sol", noise: "Ruido", travel: "Tiempo de trayecto", cost: "Coste mensual", fit: "Nota de adecuación", licences: "Licencias" }, weak: "Limitaciones",
   homes: {
     how: "Pedimos a cada anunciante sus viviendas disponibles y guardamos solo los datos: dirección, precio, superficie, planta y quién puede solicitarla. No tomamos fotos ni textos. Una vivienda sale de DeepHome cuando su anunciante la retira o cuando ha pasado el último día para solicitarla.",
     checked: (n, when) => `${homes(n)}, ${n === 1 ? "comprobada" : "comprobadas"} el ${when}`,
@@ -26,14 +26,14 @@ export const es: Sources = {
     weak: ["Los retrasos, los trenes llenos y las estaciones cerradas no aparecen en los horarios.", "Por la noche y los fines de semana hay menos salidas, así que esos trayectos duran más.", "Las cuestas empinadas y las calles que obligan a dar un rodeo llevan más tiempo del que contamos.", "Una tienda o una parada puede haber abierto o cerrado desde la última actualización del mapa."],
   },
   cost: {
-    how: "El coste mensual es el alquiler y los gastos que indica el anunciante, más lo que el alquiler no incluye: la electricidad de una vivienda de ese tamaño y un abono de transporte, salvo que puedas ir a pie. Todo lo que añadimos está marcado como estimación.",
+    how: "El coste mensual es el alquiler y los gastos que indica el anunciante, más un abono de transporte, salvo que puedas ir a pie. Todo lo que añadimos está marcado como estimación.",
     pass: (amount, source) => `Abono de transporte: ${amount} al mes. Fuente: ${source}.`, power: (amount, source) => `Electricidad: ${amount} al mes por metro cuadrado. Fuente: ${source}.`, loan: rate => `Las viviendas en venta se comparan con un interés del ${rate} sobre el precio total.`,
     things: "Para saber lo que cuesta un balcón o diez metros cuadrados más, comparamos los alquileres de hoy en el mismo lugar, a igualdad de todo lo demás. Solo mostramos un precio cuando hay suficientes viviendas y la respuesta está claramente por encima de cero, y siempre con su rango.",
-    weak: ["No incluye tus hábitos, tu contrato ni tu seguro.", "Una vivienda puede ser más cara por una razón que ningún anunciante indica, como su estado o sus vistas."],
+    weak: ["La electricidad solo se cuenta donde se nombra una fuente más arriba. En los demás lugares se paga aparte.", "No incluye tus hábitos, tu contrato ni tu seguro.", "Una vivienda puede ser más cara por una razón que ningún anunciante indica, como su estado o sus vistas."],
   },
   fit: {
     how: "La nota dice hasta qué punto una vivienda responde a lo que has pedido, de 0 a 100. Cada deseo recibe una puntuación a partir de los datos anteriores, y los deseos que más te importan cuentan más. Una vivienda que falla en algo que has pedido pierde aún más, así que no puede compensarlo con otra cosa. El espacio y un trayecto corto cuentan un poco para todo el mundo. Siempre puedes ver las partes, cambiarlas o quitarlas.",
-    picks: "La que mejor encaja es la que tiene la nota más alta dentro de tu presupuesto. El mejor equilibrio es el punto a partir del cual un poco más de nota empieza a costar mucho más dinero.",
+    picks: "La que mejor encaja es la que tiene la nota más alta dentro de tu presupuesto. El mejor equilibrio es el punto a partir del cual un poco más de nota empieza a costar mucho más dinero, entre las viviendas que alcanzan al menos cuatro quintos de la mejor nota.",
     weak: ["Un dato que nadie indica cuenta como medio, ni a favor de la vivienda ni en contra. Se convierte en una pregunta para la visita.", "Ningún número dice qué se siente al estar dentro de una vivienda. Ve a verla."],
     never: "DeepHome nunca usa la delincuencia, el origen étnico, los ingresos ni datos parecidos sobre los vecinos, aunque se le pida. Dicen poco de una vivienda y hacen daño a las personas.",
   },

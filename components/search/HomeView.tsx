@@ -7,10 +7,11 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmen
 import { Slider } from "@/components/base/slider/slider";
 import { Plan } from "@/components/plan/Plan";
 import { useText } from "@/components/preferences/Language";
-import { accessLabel, againstLabel, dayLabel, decide, homeFacts, knowledge, marketName, money, sideName, startBrief } from "@/src/engine";
+import { accessLabel, againstLabel, dayLabel, decide, givenOut, homeFacts, knowledge, marketName, money, sideName, startBrief } from "@/src/engine";
 import type { Home, Near, Ranked } from "@/src/engine/types";
 import { numbers } from "@/src/i18n";
 import { direction, litSides, sunAt } from "@/src/sun";
+import { isClosed } from "@/components/pages/facts";
 import { cx } from "@/utils/cx";
 import { Limits } from "./Eligible";
 import type { Keeping } from "./Stage";
@@ -37,6 +38,8 @@ export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
   const on = keep.favorites.has(home.id), total = ranked?.cost.total ?? home.price, note = total ? againstLabel(ranked?.against, total, market, lang) : undefined;
   useEffect(() => { const page = document.documentElement; shell.current?.focus(); page.style.overflow = "hidden"; const close = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as HTMLElement).closest("textarea")) openHome(null); }; addEventListener("keydown", close); return () => { page.style.overflow = ""; removeEventListener("keydown", close); opener.current?.focus(); }; }, [openHome, opener]);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`, sides = home.place.sun?.sides ?? [], most = Math.max(1, ...sides.map(s => s.june));
+  /** "Closed 24 December", once nobody can apply any more. */
+  const closed = isClosed(home, market) ? givenOut(home, market, lang).at(-1) : undefined;
   const unknown = ranked?.reasons.filter(r => r.ask) ?? [];
 
   return <motion.div ref={shell} tabIndex={-1} role="dialog" data-home="" aria-label={home.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24, ease: [.22, 1, .36, 1] }} className="fixed inset-0 z-60 overflow-y-auto overscroll-contain bg-background-full outline-none">
@@ -64,10 +67,11 @@ export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
             <h1 className="mt-1 text-[clamp(1.75rem,3.4vw,2.5rem)] leading-[1.1] font-medium tracking-[-.03em] text-balance text-text-primary">{home.title}</h1>
             <p className="mt-2 text-body-regular text-text-secondary">{text.list(homeFacts(home, market, lang))}</p>
             <p className="mt-5 text-title-1-medium tracking-tight text-text-primary">{total != null ? money(total, market) : t.unpriced}{total != null && <span className="text-body-regular tracking-normal text-text-secondary">{text.stage.perMonth}</span>}</p>
+            {closed && <p className="mt-4 rounded-2xl bg-background-secondary-default px-4 py-3 text-body-medium text-text-primary">{closed}</p>}
             {note && <p className="mt-0.5 text-body-regular text-text-secondary">{note}</p>}
           </header>
           {ranked && ranked.cost.parts.length > 1 && <Section title={t.cost}><dl className="grid gap-2">{ranked.cost.parts.map(part => <div key={part.label} className="flex justify-between gap-4 text-body-regular"><dt className="text-text-secondary">{part.label}{part.estimate && <span className="text-text-tertiary">{lang.startsWith("zh") ? "" : " "}{t.estimate}</span>}</dt><dd className="text-text-primary tabular-nums">{money(part.amount, market)}</dd></div>)}</dl></Section>}
-          <Section title={t.access}><p className="text-body-regular text-pretty text-text-secondary">{accessLabel(home, lang)}{home.access.applyBy && <span className="block text-text-primary">{text.stage.applyBy(dayLabel(home.access.applyBy, market, lang))}</span>}</p><Limits home={home}/><ButtonLink href={home.url} target="_blank" rel="noreferrer" trailingIcon={RiArrowRightUpLine} className="mt-4 rounded-full sm:hidden">{t.publisher}</ButtonLink></Section>
+          <Section title={t.access}><p className="text-body-regular text-pretty text-text-secondary">{accessLabel(home, lang)}{closed ? <span className="block text-text-primary">{closed}</span> : home.access.applyBy && <span className="block text-text-primary">{text.stage.applyBy(dayLabel(home.access.applyBy, market, lang))}</span>}</p><Limits home={home}/><ButtonLink href={home.url} target="_blank" rel="noreferrer" trailingIcon={RiArrowRightUpLine} className="mt-4 rounded-full sm:hidden">{t.publisher}</ButtonLink></Section>
           {unknown.length > 0 && <Section title={t.ask}><ul className="grid gap-3">{unknown.map(r => <li key={r.aim} className="flex gap-3 text-body-regular text-pretty text-text-primary"><RiQuestionLine aria-hidden className="mt-0.5 size-4 shrink-0 text-foreground-icon-tertiary"/>{r.ask}</li>)}</ul></Section>}
         </div>
       </div>

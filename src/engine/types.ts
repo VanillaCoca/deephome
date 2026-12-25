@@ -27,6 +27,8 @@ export interface Market {
   source: { name: string; url: string; terms?: string };
   checkedAt: string; // ISO date and time of the last successful fetch
   homes: number;
+  /** How many of them close at which moment, in ms, earliest first. So a count stays right between two checks. */
+  closes?: [at: number, homes: number][];
   /** Which measures exist here. The interface never promises what a market cannot show. */
   measures: MeasureId[];
 }
@@ -138,8 +140,10 @@ export type Must =
   | { key: "size"; min: number; said: string } // square metres
   | { key: "floor"; min: number; said: string }
   | { key: "area"; names: string[]; said: string }
+  | { key: "notArea"; names: string[]; said: string } // the places to leave out. Its own key, so that wanted and unwanted places stand side by side
   | { key: "feature"; feature: Feature; want: boolean; said: string }
-  | { key: "commute"; to: Place; minutes: number; said: string };
+  | { key: "commute"; to: Place; minutes: number; said: string }
+  | { key: "queue"; years: number; said: string }; // the years they have in the public queue: homes that similar ones needed more for are left out
 
 export interface Brief {
   market: string;
@@ -175,7 +179,7 @@ export type Change =
 /** Every text in a decision is in the language it was asked for. What the engine or the page has to recognise again has an id. */
 export interface Decision {
   brief: Brief;
-  /** From every home in the market to the ones that work, one line per condition in the order it was applied. */
+  /** From every open home in the market to the ones that work, one line per condition in the order it was applied. */
   funnel: { label: string; left: number }[];
   ranked: Ranked[]; // everything that meets the musts and the budget, best first
   /** Homes that miss by a little and would beat the best one. */
@@ -220,6 +224,8 @@ export interface FilterCost {
   /** How much less the best comparable home costs without it, per month. */
   saves?: number;
   drop: Change[]; // what removing it means
+  /** For an income that no home here is for: the nearest limit a year, and how far the income is under it (more than 0) or over it (less than 0). */
+  limit?: { id: string; amount: number; off: number };
 }
 export type PriceId = "size" | "closer" | "balcony" | "newBuild" | "lift" | "floor" | "sun" | "calm";
 export interface PriceOf { id: PriceId; what: string; perMonth: number; low: number; high: number; homes: number }

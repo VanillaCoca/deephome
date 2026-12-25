@@ -7,6 +7,10 @@
 const of = "(?: (?:de la|de l|du|des|de|d une?|d|au|aux|a la|a l|a))";
 export const french = String.raw`
 open view = (?:sans|pas de|aucun) vis a vis
+anywhere = (?:partout|n importe ou|peu importe ou|ou que ce soit)(?: ailleurs)?
+except = (?:en dehors|hors|a l exterieur|a l ecart)(?: (?:de|du|d))?(?= (?:l |la |le )?[\ue100-\ue1ff])|ailleurs (?:qu|que)
+not an option = (?:hors de|pas) question(?= *(?:$|[,.;!]))
+dont want = (?:il est )?(?:hors de|pas) question (?:d|de|que)
 no pets = (?:pas d |aucun |sans )?(?:animaux|animal)(?: de compagnie)? (?:refuses?|interdits?|non (?:acceptes?|admis|autorises?))
 no budget limit = (?:pas|sans|aucune) (?:de |d )?limite (?:de |d )?(?:budget|prix|loyer)|budget (?:illimite|ouvert|libre)|(?:(?:le|mon|notre) )?(?:budget|prix|loyer) (?:n a (?:pas d |aucune |plus d )importance|importe peu|n est pas (?:un probleme|important)|ne compte pas|m est egal)|peu importe (?:le |mon |notre )?(?:budget|prix|loyer)|l argent n est pas un probleme|quel que soit le (?:prix|budget|loyer)
 is not important = (?:c est |n est |ne sont |est |sont |n etait )(?:pas|plus) (?:si |tres |vraiment |du tout |une )*(?:necessaires?|importante?s?|indispensables?|obligatoires?|prioritaires?|priorite|essentiel(?:le)?s?|grave|utiles?)
@@ -18,7 +22,8 @@ without the = loin (?:du|de la|de l|des|de|d une?|d)(?= (?:bruit|route|grande|ci
 not far from the = pas (?:trop |tres |si )?loin${of}
 too far = trop (?:loin|eloignee?s?)
 no higher than = (?:pas|jamais|rien) (?:plus haut|au dessus|au dela)(?: (?:que|qu|de|du|d))?(?: (?:le|la|l|au|un))?(?= floor)
-no more than = pas plus (?:de|d)|(?:qui )?(?:ne )?(?:depasse|depassant|excede|excedant) pas|sans depasser|ne doit pas depasser
+cant pay more = (?:(?:je|on|nous) )?(?:ne |n )?(?:peux|peut|pouvons|pourrais|pourrait|pourrions|veux|veut|voulons) pas (?:payer|mettre|depenser|monter|aller|augmenter)(?: (?:le|mon|notre) (?:budget|loyer))?(?: (?:plus|davantage))?(?: (?:haut|cher|loin))?(?! (?:de|d|que|qu|plus|au|a|autant))
+no more than = (?:(?:je|on|nous|il|elle|ca|cela) )?(?:ne |n )?(?:peux|peut|pouvons|pourrais|pourrait|pourrions|dois|doit|devrait|devrais|veux|veut|voulons|voudrais|voudrait|souhaite|souhaitons) (?:surtout |vraiment |absolument )?pas (?:(?:etre|payer|mettre|depenser|aller|monter|couter|coute|permettre|me|nous|qu|que|il|le|un|de|du|loyer) )*(?:plus (?:de|d|que|cher que)|au (?:dela|dessus) (?:de|des|d)|superieure? a|(?:depasser|exceder)(?: (?:les|le))?)|pas plus (?:de|d)|(?:qui )?(?:ne )?(?:depasse|depassant|excede|excedant) pas|sans depasser|ne doit pas depasser
 cheap = (?:pas |peu )(?:trop |tres )?(?:chere?s?|couteu(?:x|se|ses)|onereu(?:x|se))|bon marche|abordables?|economiques?|(?:loyers?|prix) (?:modere|raisonnable|accessible|bas|doux|correct)s?|petits? (?:prix|loyers?)
 or less = ou moins
 if possible = si (?:c est )?possible|si (?:vous pouvez|on peut)|dans la mesure du possible
@@ -36,7 +41,7 @@ lower the budget by = (?:baiss|diminu|redui|descend)(?:er|e|ez|ons|re|s|sez|sons
 lower the budget to = (?:baiss|diminu|redui|descend)(?:er|e|ez|ons|re|s|sez|sons) (?:(?:le|mon|notre) budget )?(?:jusqu )?a(?= ?\d)
 cheapest = (?:les?|la) moins chere?s?(?: possible)?|au meilleur prix
 cheaper = (?:payer|depenser) moins(?! (?:de|d) ?\d)|(?:beaucoup |bien |encore )?moins (?:chere?s?|couteu(?:x|se|ses)|eleves?)|meilleur marche|(?:baiss|diminu|redui)(?:er|e|ez|ons|re|s|sez|sons)(?: un (?:petit )?peu)? (?:les?|la|mon|notre) (?:prix|loyer|budget)
-too expensive = (?:beaucoup |bien |encore |quand meme )?trop (?:chere?s?|couteu(?:x|se|ses)|eleves?)|(?:hors|au dessus)${of}?(?: (?:mon|notre|le))? budget|depasse (?:mon|notre|le) budget
+too expensive = (?:(?:je|on|nous) )?(?:ne )?(?:peux|peut|pouvons) pas (?:payer|mettre|depenser) (?:autant|tant)|(?:beaucoup |bien |encore |quand meme )?trop (?:chere?s?|couteu(?:x|se|ses)|eleves?)|(?:hors|au dessus)${of}?(?: (?:mon|notre|le))? budget|depasse (?:mon|notre|le) budget
 good value = (?:une? |de )?bons? (?:affaires?|plans?|rapport qualite prix|prix)|bonnes? affaires?|(?:meilleur )?rapport qualite prix
 tight budget = (?:petit|faible) budget|budget (?:serre|limite|modeste|reduit|restreint)
 up to = jusqu (?:a|au|aux)
@@ -91,8 +96,10 @@ metro = metro|rer|tram(?:way)?
 station = (?:station|arret)s?(?: de (?:metro|tram|bus|train))?|gares?
 commute = trajets?|temps de (?:trajet|transport)|deplacements?
 to = pour (?:aller|me rendre|rejoindre)(?: (?:a|au|en|jusqu a))?
+i dont work = (?:(?:je|j|on|nous) )?(?:ne |n )(?:travaill(?:e|ons)|etudi(?:e|ons)) (?:pas|plus)
 i work = (?:(?:je |j |on |nous |et |qui )+)?(?:travaill(?:e|ons|ant)|boss(?:e|ons))(?! (?:a|de|depuis) (?:la maison|chez|domicile))
 i study = (?:(?:je |j |on |nous |et |qui )+)?(?:etudi(?:e|ons|ant)(?= (?:a|au|en|la|dans))|(?:fais|faisons) (?:mes|nos) etudes|vais (?:a la fac|en cours))|(?:mes|nos) (?:etudes|cours)(?: sont| se passent)?
+live = (?:aller )?(?:habiter|vivre|loger)|aller(?= a )|(?:m |nous |s )?installer|emmenager|demenager
 home office = (?:(?:en|du|le|faire du|pour le) )?teletravail(?:le|ler|lons)?|(?:(?:une?|d une?|le) )?(?:bureau|piece|coin|espace|endroit)(?: (?:pour|de|a))? (?:travail(?:ler)?|bureau|teletravail(?:ler)?)|(?:avec |et )?(?:un|d un) (?:vrai |petit )?bureau(?: (?:a la maison|separe|independant|ferme))?|travaill(?:e|er|ons) (?:souvent )?(?:a|de|depuis) (?:la maison|chez (?:moi|nous)|domicile)|bureau (?:separe|independant|ferme)
 from my office = (?:du|de mon|de notre) (?:bureau|travail|boulot|lieu de travail)
 to my office = (?:jusqu )?(?:au|a mon|a notre) (?:bureau|travail|boulot|lieu de travail)
@@ -202,6 +209,7 @@ really = vraiment|super|hyper|extremement|particulierement|tres|bien plus
 especially = surtout|notamment
 more = (?:de|en) plus|plus|supplementaires?|davantage
 less = (?:de|en) moins|moins
+be = etre
 flat = appart(?:ement)?s?|logements?|habitations?|studette
 house = maisons?|villas?|pavillons?
 studio = studios?
@@ -234,4 +242,4 @@ a = une?
 it = ce|c|ca|cela|il|elle`;
 
 /** Words that may be left over without anybody missing them. */
-export const frenchFiller = "va vont payer centime avez pouvez pourriez auriez existe savez bonjour bonsoir salut merci svp stp s il vous te plait plait ai a ne n y en se me m t tu votre vos leur tout toute tous toutes bien bon bonne beau belle joli jolie etre avoir faire trouver trouve trouvez montre montrez montrer affiche affichez donne donnez propose proposez voir vois autre autres chose quelque quelques encore aussi alors donc comme assez peu actuellement maintenant ensuite finalement plutot uniquement seulement juste type genre si car quand cet cette ces voila oui ok d accord meme possible idee habiter vivre emmenager demenager installer loger residence immeuble batiment ville endroit lieu niveau cote environs budget projet plein haute haut bas entre max mini personnes personne ans mois ici nuit jour jours semaine beaucoup plein fait sera age reste negociable changer change changeons dispo disponible disponibles moyen confort confortable agreable sympa tres trop puisse puis sache sois soient etait serait sera seront aurait aura peux peut pouvons pourrais pourrait";
+export const frenchFiller = "utilise utilisons va vont payer centime avez pouvez pourriez auriez existe savez bonjour bonsoir salut merci svp stp s il vous te plait plait ai a ne n y en se me m t tu votre vos leur tout toute tous toutes bien bon bonne beau belle joli jolie etre avoir faire trouver trouve trouvez montre montrez montrer affiche affichez donne donnez propose proposez voir vois autre autres chose quelque quelques encore aussi alors donc comme assez peu actuellement maintenant ensuite finalement plutot uniquement seulement juste type genre si car quand cet cette ces voila oui ok d accord meme possible idee habiter vivre emmenager demenager installer loger residence immeuble batiment ville endroit lieu niveau cote environs budget projet plein haute haut bas entre max mini personnes personne ans mois ici nuit jour jours semaine beaucoup plein fait sera age reste negociable changer change changeons dispo disponible disponibles moyen confort confortable agreable sympa tres trop puisse puis sache sois soient etait serait sera seront aurait aura peux peut pouvons pourrais pourrait";

@@ -88,7 +88,7 @@ const Say = ({ title, line, children }: { title: string; line: React.ReactNode; 
 const saved = (iso: string, lang: Lang) => new Date(iso).toLocaleDateString(numbers[lang], { day: "numeric", month: "long", year: "numeric" });
 
 function Row({ home, plan, market, kept, onKeep, choice }: { home: Home; plan?: Found["plan"]; market: Market; kept: boolean; onKeep: () => void; choice?: { on: boolean; full: boolean; set: (on: boolean) => void } }) {
-  const text = useText(), t = text.saved, { lang } = text, cost = costOf(home, market, lang), sun = sunOf(home, lang), way = home.place.transit, closed = isClosed(home), fade = cx("transition-opacity duration-150", !kept && "opacity-50");
+  const text = useText(), t = text.saved, { lang } = text, cost = costOf(home, market, lang), sun = sunOf(home, lang), way = home.place.transit, closed = isClosed(home, market), fade = cx("transition-opacity duration-150", !kept && "opacity-50");
   return <li className="group relative grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-2xl p-3 transition-colors duration-150 hover:bg-background-secondary-default sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1.1fr)_120px_auto]">
     <div className="size-18 self-start overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default sm:self-center">{plan && <Plan plan={plan} view={110}/>}</div>
     <div className={cx("min-w-0", fade)}>

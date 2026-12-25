@@ -9,6 +9,7 @@ import { cx } from "@/utils/cx";
 import { Field } from "./Field";
 import { limited } from "./Eligible";
 import { countryOf } from "@/src/i18n";
+import { isClosed, openIn } from "@/components/pages/facts";
 import { PlacePicker } from "./PlacePicker";
 import { usePlans, useSearch, useTalk } from "./store";
 
@@ -38,7 +39,7 @@ export function Start() {
       {(streets.length > 2 || !plans) && <div className="grid grid-cols-3 gap-2 overflow-hidden max-sm:[&>*:nth-child(n+4)]:hidden sm:h-44 sm:grid-cols-6" style={{ WebkitMaskImage: "linear-gradient(#000 55%, transparent)", maskImage: "linear-gradient(#000 55%, transparent)" }}>
         {streets.map((home, i) => <div key={home.id} className="condense aspect-square overflow-hidden rounded-2xl border border-separator-border" style={{ animationDelay: `${i * 40}ms` }}><Plan plan={plans![home.plan!]}/></div>)}
       </div>}
-      <p className="mt-3 text-center text-caption-1-regular text-text-tertiary">{t.start.source(market.homes, t.within(name, countryOf(market, t.lang)), market.source.name)}</p>
+      <p className="mt-3 text-center text-caption-1-regular text-text-tertiary">{t.start.source(place ? place.homes.filter(home => !isClosed(home, market)).length : openIn(market), t.within(name, countryOf(market, t.lang)), market.source.name)}</p>
     </section>
   </main>;
 }

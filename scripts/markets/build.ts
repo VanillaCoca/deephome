@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Home, LatLon, Market, MeasureId, Measures, Plan, Plans, Travel } from "../../src/engine/types";
+import { closesAt } from "../../src/engine/words";
 import { measureSky, measureSun } from "../../src/sun";
 import { clipOf, Heights, nearbyOf, noiseOf, readRaw, sourcesOf } from "./geometry";
 import { MARKETS, type MarketPlan } from "./markets";
@@ -112,7 +113,9 @@ export async function build(plan: MarketPlan, options: { again?: boolean; saved?
   }).sort((a, b) => a.id < b.id ? -1 : 1);
   const measures = (["sun", "sky", "noise", "transit", "grocery", "park", "water", "school", "gym"] as MeasureId[]).filter(id => done.filter(home => home.place[id] !== undefined).length >= done.length / 2);
   const { read: _read, box, rent, usual, names, within: _within, planned, feeds, timetableDay, ...about } = plan; void [_read, box, rent, usual, names, _within, planned, feeds, timetableDay];
-  const market: Market = { ...about, checkedAt, homes: done.length, measures };
+  const closes = new Map<number, number>();
+  for (const home of done) { const at = closesAt(home, about); if (at < Infinity) closes.set(at, (closes.get(at) ?? 0) + 1); }
+  const market: Market = { ...about, checkedAt, homes: done.length, closes: [...closes].sort((a, b) => a[0] - b[0]), measures };
 
   const problems = check(plan, market, done, plans);
   if (problems.length) throw new Error(`${plan.name} did not pass its checks:\n- ${problems.slice(0, 20).join("\n- ")}`);

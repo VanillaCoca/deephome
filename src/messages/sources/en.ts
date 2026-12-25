@@ -3,9 +3,9 @@ import { count } from "../../i18n";
 
 const homes = (n: number) => count("en", n, "home", "homes");
 export const en = {
-  title: "Where the homes come from, and how we calculate", description: "The publisher behind every home, and how DeepHome works out sun, noise, travel time, cost and fit.",
+  title: "Sources and calculation methods", description: "The publisher behind every home, and how DeepHome works out sun, noise, travel time, cost and fit.",
   lead: "Every home comes from the organisation that gives it out, and links back to it. The rest is our own calculation from open maps. Here is how, and where it falls short.",
-  nav: "On this page", parts: { homes: "Homes", sun: "Sun", noise: "Noise", travel: "Travel time", cost: "Cost", fit: "Fit", licences: "Licences" }, weak: "Where it falls short",
+  nav: "On this page", parts: { homes: "Sources of homes", sun: "Sunlight", noise: "Noise", travel: "Travel time", cost: "Monthly cost", fit: "Fit score", licences: "Licences" }, weak: "Limitations",
   homes: {
     how: "We ask each publisher for its open homes and keep only the facts: address, price, size, floor and who can apply. We take no photos and no texts. A home leaves DeepHome when its publisher takes it down or its last day to apply has passed.",
     checked: (n: number, when: string) => `${homes(n)}, checked ${when}`,
@@ -26,14 +26,14 @@ export const en = {
     weak: ["Delays, crowded trains and closed stations are not in a timetable.", "Evenings and weekends have fewer departures, so those trips take longer.", "Steep hills, and streets that make you walk round, take more time than we count.", "A shop or a stop may have opened or closed since the map was last updated."],
   },
   cost: {
-    how: "The monthly cost is the rent and fees the publisher states, plus what the rent leaves out: electricity for a home of that size, and a transit pass unless you can walk. Everything we add is marked as an estimate.",
+    how: "The monthly cost is the rent and fees the publisher states, plus a transit pass unless you can walk. Everything we add is marked as an estimate.",
     pass: (amount: string, source: string) => `Transit pass ${amount} a month, from ${source}.`, power: (amount: string, source: string) => `Electricity ${amount} a month for each square metre, from ${source}.`, loan: (rate: string) => `Homes for sale are compared at ${rate} interest on the full price.`,
     things: "What a balcony or ten more square metres costs comes from comparing today’s rents in the same place, everything else being equal. We show a price only when there are enough homes and the answer is clearly above zero, and always with its range.",
-    weak: ["Your own habits, your contract and your insurance are not in it.", "A home can be dearer for a reason no publisher states, such as its condition or its view."],
+    weak: ["Electricity is counted only where a source for it is named above. Everywhere else it comes on top.", "Your own habits, your contract and your insurance are not in it.", "A home can be dearer for a reason no publisher states, such as its condition or its view."],
   },
   fit: {
     how: "Fit says how well a home serves what you asked for, from 0 to 100. Each wish gets a score from the facts above, and the wishes you care about more count for more. A home that fails at something you asked for loses extra, so it cannot make up for it elsewhere. Space and a short trip count a little for everyone. You can always see the parts, change them or remove them.",
-    picks: "The best fit is the highest one inside your budget. The best value is the point after which a little more fit starts to cost a lot more money.",
+    picks: "The best fit is the highest one inside your budget. The best value is the point after which a little more fit starts to cost a lot more money, among homes that reach at least four fifths of the best fit.",
     weak: ["A fact nobody states counts as average, neither for the home nor against it. It becomes a question to ask at the viewing.", "No number says how a home feels when you stand in it. Go and see it."],
     never: "DeepHome never uses crime, ethnicity, income or similar facts about the neighbours, even when asked. They say little about a home and do harm to people.",
   },

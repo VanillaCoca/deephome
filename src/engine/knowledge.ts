@@ -5,7 +5,7 @@
 import { isChinese, type Lang, type Say } from "../i18n";
 import { capital, de, lower, type Tell } from "../i18n/say";
 import { direction } from "../sun";
-import { cheaper, dearer, floorLabel, hours, metres, money, roomsLabel, sideName, sizeLabel, street, yearsLabel } from "./words";
+import { cheaper, dearer, floorName, hours, metres, money, roomsLabel, sideName, sizeLabel, yearsLabel } from "./words";
 import type { Aim, AimId, Brief, Home, LatLon, Market, MeasureId, Near, Place, Reason } from "./types";
 
 /** Patterns run on text without accents, apostrophes, hyphens and capitals. French and Spanish are English by then (see language.ts). */
@@ -16,7 +16,7 @@ export interface Cue {
   /** "Too dark" and "not so dark" both ask for light, so a negation in front changes nothing. */
   complaint?: boolean;
 }
-export interface Scene { market: Market; brief: Pick<Brief, "goTo" | "people">; against?: (home: Home) => number | undefined }
+export interface Scene { market: Market; brief: Pick<Brief, "goTo" | "people"> & Partial<Pick<Brief, "musts">>; against?: (home: Home) => number | undefined }
 export interface Verdict { score: number; basis: Reason["basis"] }
 export interface Knowledge {
   id: AimId;
@@ -91,8 +91,10 @@ export const meanSun = (home: Home, mode?: string) => home.place.sun?.sides.leng
 const bestSide = (home: Home, mode?: string) => home.place.sun!.sides.reduce((a, b) => sunOf(mode).of(b) > sunOf(mode).of(a) ? b : a);
 const worstSide = (home: Home, mode?: string) => home.place.sun!.sides.reduce((a, b) => sunOf(mode).of(b) < sunOf(mode).of(a) ? b : a);
 /** Without the surroundings a floor says a little about light and view, never a lot. */
-const byFloor = (home: Home): Verdict => home.floor == null ? UNKNOWN : published(curve(home.floor, [0, .38], [2, .5], [6, .62]));
-const onFloor = (home: Home, lang: Lang) => home.floor! <= 0 ? street[lang] : floorLabel[lang](home.floor!);
+const byFloor = (home: Home): Verdict => home.floor == null ? UNKNOWN : published(curve(home.floor, [-1, .2], [0, .38], [2, .5], [6, .62]));
+const onFloor = (home: Home, lang: Lang) => floorName(home.floor!, lang);
+/** Somebody in a wheelchair cannot use what "no stairs" is content with, such as a first floor without a lift. */
+export const stepFree = ({ musts }: Scene["brief"]) => musts?.some(m => m.key === "feature" && m.feature === "accessible" && m.want) ?? false;
 const missing: Record<"sun" | "view", Record<"known" | "calculated", Say>> = {
   sun: {
     known: { en: "The sun is not known here yet", "zh-Hans": "日照还不知道", "zh-Hant": "還沒有日照資料", fr: "L’ensoleillement n’est pas encore connu ici", es: "Aquí todavía no se conocen las horas de sol" },
@@ -110,7 +112,7 @@ const openSky: Tell<[share: number]> = { en: p => `${p}% of the sky is open abov
 /** "300 m to a park", "离公园 300 米", "à 300 m d'un parc", "a 300 m de un parque". */
 const things: Record<"park" | "water" | "sea" | "school" | "grocery" | "gym", Say> = {
   park: { en: "a park", "zh-Hans": "公园 ", "zh-Hant": "公園 ", fr: "d’un parc", es: "de un parque" }, water: { en: "the water", "zh-Hans": "水边 ", "zh-Hant": "水邊 ", fr: "de l’eau", es: "del agua" },
-  sea: { en: "the sea", "zh-Hans": "海边 ", "zh-Hant": "海邊 ", fr: "de la mer", es: "del mar" }, school: { en: "a school", "zh-Hans": "学校 ", "zh-Hant": "學校 ", fr: "d’une école", es: "de un colegio" },
+  sea: { en: "the sea", "zh-Hans": "海边 ", "zh-Hant": "海邊 ", fr: "de la mer", es: "del mar" }, school: { en: "a school", "zh-Hans": "学校 ", "zh-Hant": "學校 ", fr: "d’une école", es: "de una escuela" },
   grocery: { en: "groceries", "zh-Hans": "超市 ", "zh-Hant": "超市 ", fr: "d’un supermarché", es: "de un supermercado" }, gym: { en: "a gym", "zh-Hans": "健身房 ", "zh-Hant": "健身房 ", fr: "d’une salle de sport", es: "de un gimnasio" },
 };
 function away(kind: keyof typeof things, { name, metres: m }: Near, lang: Lang) {
@@ -295,7 +297,7 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "What do you see from the living room, and is anything planned across the street?", "zh-Hans": "从客厅窗户看出去是什么？对面要盖新楼吗？", "zh-Hant": "從客廳窗戶看出去是什麼？對面要蓋新大樓嗎？", fr: "Que voit-on depuis le séjour, et un chantier est-il prévu en face\u00a0?", es: "¿Qué se ve desde el salón? ¿Hay alguna obra prevista enfrente?" })[lang],
   },
   {
-    id: "daily", name: { en: "Shops close by", "zh-Hans": "生活便利", "zh-Hant": "生活機能", fr: "Commerces à proximité", es: "Tiendas cerca" },
+    id: "daily", name: { en: "Shops nearby", "zh-Hans": "生活便利", "zh-Hant": "生活機能", fr: "Commerces à proximité", es: "Tiendas cerca" },
     modes: { gym: { en: "Near a gym", "zh-Hans": "靠近健身房", "zh-Hant": "靠近健身房", fr: "Près d’une salle de sport", es: "Cerca de un gimnasio" } },
     decides: { en: "walking distance to groceries", "zh-Hans": "走到超市要多远", "zh-Hant": "走到超市有多遠", fr: "la distance à pied jusqu’au supermarché", es: "la distancia a pie hasta el supermercado" },
     overlooked: { en: "One good grocery shop close by matters more than a mall further away.", "zh-Hans": "楼下有个超市，比远处的商场更有用。", "zh-Hant": "樓下有間超市，比遠處的商場更有用。", fr: "Un bon supermarché tout près compte plus qu’un centre commercial éloigné.", es: "Un buen supermercado al lado importa más que un centro comercial lejos." },
@@ -313,7 +315,7 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "Where do people here buy their groceries?", "zh-Hans": "平时在哪里买菜？", "zh-Hant": "平常在哪裡買菜？", fr: "Où fait-on ses courses par ici\u00a0?", es: "¿Dónde se hace la compra por aquí?" })[lang],
   },
   {
-    id: "work", name: { en: "Room to work", "zh-Hans": "居家办公", "zh-Hant": "在家工作", fr: "Télétravail", es: "Espacio para trabajar" },
+    id: "work", name: { en: "Home office", "zh-Hans": "居家办公", "zh-Hant": "在家工作", fr: "Télétravail", es: "Espacio para trabajar" },
     decides: { en: "a room with a door that nobody sleeps in, or enough size", "zh-Hans": "一个能关门、没人睡觉的房间，或者足够的面积", "zh-Hant": "一間能關門、沒人睡的房間，或是足夠的面積", fr: "une pièce qui ferme et où personne ne dort, ou assez de surface", es: "una habitación con puerta donde no duerma nadie, o metros suficientes" },
     overlooked: { en: "A calm, light corner in a larger room can do the job of an extra room.", "zh-Hans": "大房间里安静明亮的一角，也能代替多出来的一间。", "zh-Hant": "大房間裡安靜明亮的一角，也能代替多出來的一間。", fr: "Un coin calme et clair dans une grande pièce peut remplacer une pièce de plus.", es: "Un rincón tranquilo y con luz en una habitación grande puede hacer de despacho." },
     needs: ["noise", "sun"],
@@ -333,13 +335,13 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "Where does a desk fit, and how fast is the internet?", "zh-Hans": "哪间能放下书桌？网速多少？", "zh-Hant": "哪一間放得下書桌？網路速度多快？", fr: "Où peut-on mettre un bureau, et quel est le débit internet\u00a0?", es: "¿Dónde cabe un escritorio? ¿Qué velocidad tiene internet?" })[lang],
   },
   {
-    id: "family", name: { en: "Good for children", "zh-Hans": "适合孩子", "zh-Hant": "適合孩子", fr: "Adapté aux enfants", es: "Bueno para niños" },
-    decides: { en: "rooms, school, park, a calm street and a lift for the pram", "zh-Hans": "房间、学校、公园、安静的街道和能推婴儿车的电梯", "zh-Hant": "房間、學校、公園、安靜的街道和推得進嬰兒車的電梯", fr: "les pièces, l’école, le parc, une rue calme et un ascenseur pour la poussette", es: "las habitaciones, el colegio, el parque, una calle tranquila y un ascensor para el carrito" },
-    overlooked: { en: "The way to school and the park is walked every day.", "zh-Hans": "去学校和公园的路，每天都要走。", "zh-Hant": "去學校和公園的路，每天都要走。", fr: "Le chemin de l’école et du parc se fait tous les jours.", es: "El camino al colegio y al parque se hace todos los días." },
+    id: "family", name: { en: "Suitable for children", "zh-Hans": "适合孩子", "zh-Hant": "適合孩子", fr: "Adapté aux enfants", es: "Adecuada para niños" },
+    decides: { en: "rooms, school, park, a calm street and a lift for the pram", "zh-Hans": "房间、学校、公园、安静的街道和能推婴儿车的电梯", "zh-Hant": "房間、學校、公園、安靜的街道和推得進嬰兒車的電梯", fr: "les pièces, l’école, le parc, une rue calme et un ascenseur pour la poussette", es: "las habitaciones, la escuela, el parque, una calle tranquila y un ascensor para el carrito" },
+    overlooked: { en: "The way to school and the park is walked every day.", "zh-Hans": "去学校和公园的路，每天都要走。", "zh-Hant": "去學校和公園的路，每天都要走。", fr: "Le chemin de l’école et du parc se fait tous les jours.", es: "El camino a la escuela y al parque se hace todos los días." },
     needs: ["school", "park", "noise"],
     cues: [{ re: /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|(?:my |our |two )sons?|(?:my |our |two )?daughters?|famil(?:y|ies)(?: friendly)?|(?:good |near |near a |close to )*schools?|day ?care|kindergarten|playgrounds?|barn(?:en)?|barnvanligt?|familj(?:en)?|bebis|skolor|skolan?|forskola|dagis|enfants?|famille|ecoles?|creche|bebe)\b|孩子|小孩|宝宝|儿子|女儿|亲子|学区|上学|幼儿园|(?:离)?学校(?:近|附近)?|婴儿|公园游乐场|游乐场|托儿所|托婴|保姆/ }],
     score(home, scene) {
-      const doors = roomsWithDoors(home, scene.market), step = home.features.lift || (home.floor != null && home.floor <= 1) ? 1 : home.features.lift === false ? .2 : undefined;
+      const doors = roomsWithDoors(home, scene.market), step = home.features.lift || (home.floor != null && home.floor >= 0 && home.floor <= 1) ? 1 : home.features.lift === false ? .2 : undefined;
       const all = known([[doors == null ? undefined : curve(doors, [0, 0], [1, .35], [2, .75], [3, 1]), .4], [near(home.place.school?.metres, 1500), .2], [near(home.place.park?.metres, 900), .15], [calm(home), .15], [step, .1]]);
       return all && all.share >= .4 ? computed(all.score) : UNKNOWN;
     },
@@ -349,7 +351,7 @@ const rows: Knowledge[] = [
       if (school) parts.push(away("school", school, lang)); else if (park) parts.push(away("park", park, lang));
       return capital(parts.join(comma(lang))) || { en: "Not known yet", "zh-Hans": "还不知道", "zh-Hant": "還不知道", fr: "Pas encore connu", es: "Aún no se sabe" }[lang];
     },
-    ask: (_, __, lang) => ({ en: "Where does the pram stand, and which school takes this address?", "zh-Hans": "婴儿车放在哪里？这个地址分到哪所学校？", "zh-Hant": "嬰兒車放在哪裡？這個地址分到哪所學校？", fr: "Où range-t-on la poussette, et de quelle école dépend cette adresse\u00a0?", es: "¿Dónde se deja el carrito? ¿Qué colegio corresponde a esta dirección?" })[lang],
+    ask: (_, __, lang) => ({ en: "Where does the pram stand, and which school takes this address?", "zh-Hans": "婴儿车放在哪里？这个地址分到哪所学校？", "zh-Hant": "嬰兒車放在哪裡？這個地址分到哪所學校？", fr: "Où range-t-on la poussette, et de quelle école dépend cette adresse\u00a0?", es: "¿Dónde se deja el carrito? ¿Qué escuela corresponde a esta dirección?" })[lang],
   },
   {
     id: "pets", name: { en: "Pets welcome", "zh-Hans": "可养宠物", "zh-Hant": "可養寵物", fr: "Animaux acceptés", es: "Admite mascotas" },
@@ -372,14 +374,18 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "Are dogs and cats allowed?", "zh-Hans": "允许养狗或养猫吗？", "zh-Hant": "可以養狗或養貓嗎？", fr: "Les chiens et les chats sont-ils acceptés\u00a0?", es: "¿Se admiten perros y gatos?" })[lang],
   },
   {
-    id: "ease", name: { en: "No stairs", "zh-Hans": "不爬楼", "zh-Hant": "不爬樓梯", fr: "Sans escaliers", es: "Sin escaleras" },
+    id: "ease", name: { en: "No stairs", "zh-Hans": "无需爬楼", "zh-Hant": "無需爬樓梯", fr: "Sans escaliers", es: "Sin escaleras" },
     decides: { en: "a lift, or a low floor", "zh-Hans": "有电梯，或者楼层低", "zh-Hant": "有電梯，或是樓層低", fr: "un ascenseur, ou un étage bas", es: "un ascensor, o una planta baja" },
     overlooked: { en: "A low floor without a lift is often cheaper and does the same job.", "zh-Hans": "没有电梯的低楼层往往更便宜，效果一样。", "zh-Hant": "沒有電梯的低樓層通常更便宜，效果一樣。", fr: "Un étage bas sans ascenseur coûte souvent moins cher et rend le même service.", es: "Una planta baja sin ascensor suele costar menos y resuelve lo mismo." },
     needs: [],
     cues: [
       { re: /\b(?:(?:no|avoid|without|hate|cant (?:climb|do)|few)(?: (?:the|any|climbing|too many))* stairs|(?:low|lower) floors?|walk ups?|bad knees?|(?:utan|inga) trappor|sans escaliers?)\b|(?:不(?:想|能|要|喜欢)?|少|别|怕|讨厌)(?:爬|走)楼梯?|不用(?:爬|走)楼梯?|低楼层|楼层(?:要)?低|爬楼梯?(?:很|太|有点)?(?:吃力|累|辛苦|困难)|腿脚不(?:便|好)|膝盖不好/, complaint: true },
     ],
-    score: home => home.features.lift || (home.floor != null && home.floor <= 0) ? published(1) : home.floor == null ? UNKNOWN : published(curve(home.floor, [1, .8], [2, .5], [4, .1]) + (home.features.lift === false ? 0 : .1)),
+    score(home, scene) {
+      const { floor, features: { lift, accessible } } = home;
+      if (stepFree(scene.brief)) return accessible != null ? published(accessible ? 1 : 0) : lift ? published(.9) : floor === 0 ? published(.7) : floor == null ? UNKNOWN : published(lift === false ? 0 : .1);
+      return lift || floor === 0 ? published(1) : floor == null ? UNKNOWN : published(curve(Math.abs(floor), [1, .8], [2, .5], [4, .1]) + (lift === false ? 0 : .1));
+    },
     fact(home, _, lang) {
       const { lift } = home.features, floor = home.floor == null ? { en: "floor not published", "zh-Hans": "楼层没有公布", "zh-Hant": "樓層沒有公布", fr: "étage non publié", es: "planta sin publicar" }[lang] : lower(onFloor(home, lang));
       return (lift == null ? { en: "No lift is stated", "zh-Hans": "没有说明有没有电梯", "zh-Hant": "沒有說明有沒有電梯", fr: "Ascenseur non précisé", es: "No se indica si hay ascensor" }[lang]
@@ -419,7 +425,7 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "Is there a cellar or attic room that belongs to it?", "zh-Hans": "有地下储物室或阁楼吗？", "zh-Hant": "有附地下儲藏室或閣樓嗎？", fr: "Une cave ou un grenier est-il compris\u00a0?", es: "¿Incluye trastero en el sótano o en el ático?" })[lang],
   },
   {
-    id: "soon", name: { en: "Get it soon", "zh-Hans": "尽快入住", "zh-Hant": "盡快入住", fr: "Emménager vite", es: "Entrar pronto" },
+    id: "soon", name: { en: "Early move-in", "zh-Hans": "尽快入住", "zh-Hant": "盡快入住", fr: "Emménagement rapide", es: "Entrada rápida" },
     decides: { en: "how homes are given out and how long people waited", "zh-Hans": "房子怎么分配，别人等了多久", "zh-Hant": "房子怎麼分配，別人等了多久", fr: "le mode d’attribution et le temps d’attente des autres", es: "cómo se adjudican las viviendas y cuánto esperó la gente" },
     overlooked: { en: "A lottery or a quick home does not count your years in the queue.", "zh-Hans": "抽签和快速分配的房子，不看你排了多少年队。", "zh-Hant": "抽籤和快速分配的房子，不看你排了多少年隊。", fr: "Un tirage au sort ou une attribution rapide ne tient pas compte de vos années d’attente.", es: "Un sorteo o una adjudicación rápida no cuenta tus años en la lista de espera." },
     needs: [],
@@ -439,9 +445,9 @@ const rows: Knowledge[] = [
     ask: (_, __, lang) => ({ en: "When can you move in, and how many people are ahead?", "zh-Hans": "最早什么时候能入住？现在有多少人在排？", "zh-Hant": "最早什麼時候能入住？現在有多少人在排？", fr: "Quand peut-on emménager, et combien de personnes sont devant vous\u00a0?", es: "¿Cuándo se puede entrar? ¿Cuánta gente hay por delante?" })[lang],
   },
   {
-    id: "value", name: { en: "Good value", "zh-Hans": "划算", "zh-Hant": "划算", fr: "Bon rapport qualité-prix", es: "Buena relación calidad-precio" },
+    id: "value", name: { en: "Good value", "zh-Hans": "性价比", "zh-Hant": "性價比", fr: "Bon rapport qualité-prix", es: "Buena relación calidad-precio" },
     decides: { en: "the monthly total against similar homes", "zh-Hans": "每月总花费和类似房子相比", "zh-Hant": "每月總花費和類似的房子相比", fr: "le total par mois comparé à des logements similaires", es: "el total al mes frente a viviendas similares" },
-    overlooked: { en: "Rent alone hides power and travel.", "zh-Hans": "只看房租，会漏掉电费和交通费。", "zh-Hant": "只看房租，會漏掉電費和交通費。", fr: "Le loyer seul cache l’électricité et les transports.", es: "El alquiler solo no deja ver la luz y el transporte." },
+    overlooked: { en: "Rent alone hides what the trips cost.", "zh-Hans": "只看房租，会漏掉交通费。", "zh-Hant": "只看房租，會漏掉交通費。", fr: "Le loyer seul cache le coût des transports.", es: "El alquiler solo no deja ver lo que cuesta el transporte." },
     needs: [],
     cues: [{ re: /\b(?:(?:the )?cheap(?:est)?|low(?:er)? rent|affordable|good (?:deal|value|price)|bargain|value for money|inexpensive|save money|tight budget|billigt?|billiga(?:ste)?|prisvart|pas cher|bon marche|abordable)\b|便宜|性价比(?:高)?|划算|实惠|省钱|预算(?:有限|紧|不多)|不要太贵|别太贵|不(?:会)?太贵|平价|cp ?值(?:高)?|高cp/ }],
     score(home, scene) { const off = scene.against?.(home); return off == null || !home.price ? UNKNOWN : computed(curve(off / (home.price - off), [-.25, 1], [0, .5], [.25, 0])); },

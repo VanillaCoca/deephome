@@ -110,7 +110,7 @@ test("nothing fits: the nearest number that would work is offered", () => {
   const dear = talk("under 7000 kr", far); assert.match(dear.text, /The cheapest costs 8\s000\skr a month/); assert.equal(decide(apply(dear.after.brief, dear.offers[0].changes), far, market, now).ranked.length, 1);
 });
 test("nothing fits: the condition that hides most is named and can go", () => {
-  const { text, offers } = talk("at least 200 m2", town()); assert.match(text, /No home meets all of that today/); assert.match(offers[0].label, /^\d+\u00a0m² or more$/); assert.equal(offers[1].label, "Drop “200\u00a0m² or more”");
+  const { text, offers } = talk("at least 200 m2", town()); assert.match(text, /No home meets all of that today/); assert.match(offers[0].label, /^\d+\u00a0m² or more$/); assert.equal(offers[1].label, "Remove “200\u00a0m² or more”");
 });
 test("compare says what came, what went and why the best changed", () => {
   const homes = town(), a = decide(brief("under 12 000 kr"), homes, market, now), b = decide(brief("quiet, under 12 000 kr"), homes, market, now), c = compare(a, b);

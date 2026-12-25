@@ -40,17 +40,23 @@ export const studio: Say = { en: "Studio", "zh-Hans": "单间", "zh-Hant": "開�
 export const roomsLabel = (n: number, market: Pick<Market, "counts">, lang: Lang) => counted(lang, n, ...roomWords[market.counts][lang]);
 export const roomWord = (n: number, market: Pick<Market, "counts">, lang: Lang) => roomWords[market.counts][lang][n === 1 ? 0 : 1];
 const ordinal = (n: number) => n === 1 ? "1er" : `${n}e`;
-export const street: Say = { en: "Street level", "zh-Hans": "底层", "zh-Hant": "底層", fr: "Rez-de-chaussée", es: "Planta baja" };
+export const street: Say = { en: "Street level", "zh-Hans": "底层", "zh-Hant": "地面層", fr: "Rez-de-chaussée", es: "Planta baja" };
 /** Floors count from the street, where Chinese would say one more, so Chinese says what it counts from. */
 export const floorLabel: Tell<[floor: number]> = { en: n => `Floor ${n}`, "zh-Hans": n => `地面以上第 ${n} 层`, "zh-Hant": n => `地面以上第 ${n} 層`, fr: n => `${ordinal(n)} étage`, es: n => `Planta ${n}` };
 const floorOf: Tell<[floor: number, floors: number]> = { en: (n, all) => `Floor ${n} of ${all}`, "zh-Hans": (n, all) => `地面以上第 ${n} 层（共 ${all} 层）`, "zh-Hant": (n, all) => `地面以上第 ${n} 層（共 ${all} 層）`, fr: (n, all) => `${ordinal(n)} étage sur ${all}`, es: (n, all) => `Planta ${n} de ${all}` };
+const below: Tell<[floors: number]> = {
+  en: n => n === 1 ? "Below street level" : `${n} floors below street level`, "zh-Hans": n => n === 1 ? "街面以下" : `街面以下第 ${n} 层`, "zh-Hant": n => n === 1 ? "街面以下" : `街面以下第 ${n} 層`,
+  fr: n => n === 1 ? "Sous le niveau de la rue" : `${n} étages sous le niveau de la rue`, es: n => n === 1 ? "Por debajo de la calle" : `${n} plantas por debajo de la calle`,
+};
+/** Where a home is in its building: under the street, at the street or so many floors up. */
+export const floorName = (floor: number, lang: Lang = "en", floors?: number | null) => floor < 0 ? below[lang](Math.ceil(-floor)) : floor === 0 ? street[lang] : floors ? floorOf[lang](floor, floors) : floorLabel[lang](floor);
 /** The plain published facts of a home, in the order people compare them: size, rooms, floor. */
 export function homeFacts(home: Home, market: Market, lang: Lang = "en"): string[] {
   const { rooms, floor, floors, size } = home;
   return [
     size != null && sizeLabel(size, market, lang),
     rooms != null && (rooms === 0 ? studio[lang] : roomsLabel(rooms, market, lang)),
-    floor != null && (floor <= 0 ? street[lang] : floors ? floorOf[lang](floor, floors) : floorLabel[lang](floor)),
+    floor != null && floorName(floor, lang, floors),
   ].filter(Boolean) as string[];
 }
 export const cheaper: Tell<[amount: string]> = { en: a => `${a} less than similar homes`, "zh-Hans": a => `比类似房子便宜 ${a}`, "zh-Hant": a => `比類似的房子便宜 ${a}`, fr: a => `${a} de moins que des logements similaires`, es: a => `${a} menos que viviendas similares` };
@@ -60,6 +66,23 @@ export function againstLabel(against: number | undefined, total: number, market:
   if (against == null || Math.abs(against) < total * .03) return undefined;
   return (against < 0 ? cheaper : dearer)[lang](money(Math.abs(against), market));
 }
+
+const clocks = new Map<string, Intl.DateTimeFormat>(), midnights = new Map<string, number>();
+/** How far the clocks of a place are ahead of UTC at a moment, in ms. */
+function ahead(at: number, timeZone: string) {
+  if (!clocks.has(timeZone)) clocks.set(timeZone, new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }));
+  const part = Object.fromEntries(clocks.get(timeZone)!.formatToParts(at).map(p => [p.type, Number(p.value)]));
+  return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second) - at;
+}
+/** The midnight that ends a day, "2027-01-12", on the clocks of the place. */
+function endOf(day: string, timeZone: string) {
+  const key = timeZone + day; let end = midnights.get(key);
+  if (end == null) { const next = Date.parse(day + "T00:00:00Z") + 864e5; midnights.set(key, end = Number.isNaN(next) ? Infinity : next - ahead(next - ahead(next, timeZone), timeZone)); }
+  return end;
+}
+const momentOf = (iso: string | undefined, timeZone: string) => { if (!iso) return Infinity; const at = iso.length === 10 ? endOf(iso, timeZone) : Date.parse(iso); return Number.isNaN(at) ? Infinity : at; };
+/** The moment a home closes, in ms. A last day to apply counts to its end where the home is. Infinity when nobody states one. */
+export const closesAt = ({ access, expiresAt }: Pick<Home, "access" | "expiresAt">, { timeZone }: Pick<Market, "timeZone">) => Math.min(momentOf(expiresAt, timeZone), momentOf(access.applyBy, timeZone));
 
 const dates = new Map<string, Intl.DateTimeFormat>();
 /** "24 December", on the calendar of the place. */
@@ -105,12 +128,12 @@ const closed: Tell<[day: string]> = { en: d => `Closed ${d}`, "zh-Hans": d => `�
 const applyBy: Tell<[day: string]> = { en: d => `Apply by ${d}`, "zh-Hans": d => `申请截止 ${d}`, "zh-Hant": d => `申請截止 ${d}`, fr: d => `Candidature jusqu’au ${d}`, es: d => `Solicitudes hasta el ${d}` };
 /** How a home is given out, one short line for each thing that is known: the way first, then the wait, the group, the last day. */
 export function givenOut(home: Home, market: Market, lang: Lang = "en", now = Date.now()): string[] {
-  const { access, expiresAt } = home;
+  const { access, expiresAt } = home, { timeZone } = market, last = momentOf(expiresAt, timeZone) < momentOf(access.applyBy, timeZone) ? expiresAt : access.applyBy;
   return [
     ways[access.kind][lang],
     access.kind === "queue" && access.queueYears && took[lang](yearsLabel(access.queueYears, lang)),
     access.only.length > 0 && onlyFor(access.only, lang),
-    expiresAt != null && Date.parse(expiresAt) < now ? closed[lang](dayLabel(expiresAt, market, lang)) : access.applyBy && applyBy[lang](dayLabel(access.applyBy, market, lang)),
+    last && closesAt(home, market) < now ? closed[lang](dayLabel(last, market, lang)) : access.applyBy && applyBy[lang](dayLabel(access.applyBy, market, lang)),
   ].filter(Boolean) as string[];
 }
 const sentences: Record<Access["kind"] | "quick", Say> = {
