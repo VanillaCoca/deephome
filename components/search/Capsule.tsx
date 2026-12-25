@@ -52,6 +52,8 @@ export function Capsule() {
 
   // An answer that was read in the open panel does not come up again when it closes.
   useEffect(() => { if (open && answer) setHidden(answer.id); }, [open, answer]);
+  // If the panel or card closes while the final answer is still revealing, settle so phase never stalls.
+  useEffect(() => { if (!open && phase === "answering" && (hidden === answer?.id || earlier)) settle(); }, [open, phase, hidden, answer, earlier, settle]);
   // On a phone the keyboard would cover half of the panel, so there it waits for a tap on the field.
   useEffect(() => { if (open && matchMedia("(pointer: fine)").matches) field.current?.focus(); }, [open]);
   // Start typing anywhere and the words land here.

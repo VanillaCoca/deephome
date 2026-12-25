@@ -10,7 +10,7 @@ const market: Market = {
   id: "town", country: "SE", name: "Town", region: "Town", currency: "SEK", locale: "sv-SE", timeZone: "Europe/Stockholm", sizeUnit: "m2", counts: "rooms", centre: { name: "Centre", at: [59.33, 18.06] },
   places: [{ name: "KTH", at: [59.35, 18.07], kind: "campus" }], living: {}, source: { name: "", url: "" }, checkedAt: "2026-12-22T12:00:00Z", homes: 6, measures: ["noise"],
 };
-const homes = Array.from({ length: 6 }, (_, i) => ({ id: "h" + i, market: "town", title: "Street " + i, area: "North", city: "Town", tenure: "rent", price: 8000 + i * 500, includes: [], rooms: 2, size: 40 + i, floor: 1, floors: 3, year: null, features: {}, access: { kind: "queue", only: [] }, at: [59.33, 18.06], url: "", checkedAt: "", place: { noise: { level: i / 6 } } })) as unknown as Home[];
+const homes = Array.from({ length: 6 }, (_, i) => ({ id: "h" + i, market: "town", title: "Street " + i, area: "North", city: "Town", tenure: "rent", price: 8000 + i * 500, includes: [], rooms: 2, size: 40 + i, floor: 1, floors: 3, year: null, features: i === 0 ? { balcony: true, lift: false } : {}, access: { kind: "queue", only: [] }, at: [59.33, 18.06], url: "", checkedAt: "", place: { noise: { level: i / 6 } } })) as unknown as Home[];
 let people = 0;
 const deps = (chat?: Chat, more: Partial<Deps> = {}): Deps => { const id = "person" + ++people; return { markets: async () => [market], load: async () => ({ market, homes }), person: async () => id, chat, now: new Date("2026-12-22T12:00:00Z"), wait: 200, ...more }; };
 /** Stands in for Bedrock and answers with one message after the other: words, tool calls or both. Nothing leaves this machine. */
@@ -79,7 +79,7 @@ test("a text that arrives in pieces is cut into whole sentences", () => {
 test("a stream from Bedrock is read, however it is cut", async () => {
   const frame = (event: unknown) => { const payload = Buffer.from(JSON.stringify({ bytes: Buffer.from(JSON.stringify(event)).toString("base64"), p: "abc" })), head = Buffer.from("headers"), out = Buffer.alloc(16 + head.length + payload.length); out.writeUInt32BE(out.length, 0); out.writeUInt32BE(head.length, 4); head.copy(out, 12); payload.copy(out, 12 + head.length); return out; };
   const all = Buffer.concat([{ type: "message_start", message: { usage: { input_tokens: 5 } } }, { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "你好" } }, { type: "content_block_stop", index: 0 }, { type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "a", name: "show", input: {} } }, { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"answers":' } }, { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '["x"]}' } }, { type: "content_block_stop", index: 1 }, { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 7 } }].map(frame));
-  for (const size of [1, 13, 4096]) { const pieces: Piece[] = []; for await (const piece of piecesOf(framesOf((async function* () { for (let i = 0; i < all.length; i += size) yield all.subarray(i, i + size); })()))) pieces.push(piece); assert.deepEqual(pieces, [{ type: "text", text: "你好" }, { type: "message", content: [{ type: "text", text: "你好" }, { type: "tool_use", id: "a", name: "show", input: { answers: ["x"] } }], stop: "tool_use", usage: { input_tokens: 5, output_tokens: 7 } }]); }
+  for (const size of [1, 13, 4096]) { const pieces: Piece[] = []; for await (const piece of piecesOf(framesOf((async function* () { for (let i = 0; i < all.length; i += size) yield all.subarray(i, i + size); })()))) pieces.push(piece); assert.deepEqual(pieces, [{ type: "text", text: "你好" }, { type: "tool", name: "show" }, { type: "message", content: [{ type: "text", text: "你好" }, { type: "tool_use", id: "a", name: "show", input: { answers: ["x"] } }], stop: "tool_use", usage: { input_tokens: 5, output_tokens: 7 } }]); }
   const broken = Buffer.from(JSON.stringify({ message: "Too many requests" })), out = Buffer.alloc(16 + broken.length); out.writeUInt32BE(out.length, 0); broken.copy(out, 12); await assert.rejects(async () => { for await (const _ of framesOf((async function* () { yield out; })())); }, /Too many requests/);
 });
 
@@ -100,4 +100,14 @@ test("the model is asked for the language, with the script, and gets the facts i
 });
 test("a reply in the other script is thrown away", async () => {
   assert.equal((await run("feng shui", deps(fake(["我按离大路的远近来排，安静的在前。"])), { lang: "zh-Hant" })).by, "engine"); assert.equal((await run("feng shui", deps(fake(["我按離大馬路的遠近來排，安靜的在前。"])), { lang: "zh-Hant" })).by, "model");
+});
+test("published features reach the adviser and card notes are typeset", async () => {
+  const calls: any[] = [], r = await run("quiet", deps(fake([{ say: calm, use: [["show", { homes: [{ id: "h0", why: "40 m2, no lift" }] }]] }], calls)));
+  assert.match(calls[0].messages.at(-1).content, /"has":\["balcony"\],"no":\["lift"\]/);
+  assert.equal(r.advice?.homes[0].why, "40\u00a0m², no lift");
+});
+test("words spoken before a search tool call are never shown to the user", async () => {
+  const calls: any[] = [], r = await run("feng shui", deps(fake([{ say: "Let me check that first. ", use: [["change_search", { changes: [light] }]] }, { say: calm, use: [["show", { answers: ["The street"] }]] }], calls)));
+  assert.equal(r.text, calm);
+  assert.equal(calls[1].messages[1].content.every((b: any) => b.type === "tool_use"), true);
 });

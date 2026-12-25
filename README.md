@@ -21,7 +21,7 @@ Use Node.js 22 or 24. Run `npm ci`, then `npm run dev`. Search needs no key and 
 
 For accounts, copy the public URL and publishable key of your Supabase project into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Apply the migrations in `supabase/migrations` and allow your site's `/auth/callback` redirect in Supabase Auth. For private accounts, deploy the included `private-signup` Edge Function after the migrations.
 
-For the optional model, set `AWS_BEDROCK_API_KEY` and `AWS_REGION`, and `BEDROCK_MODEL_ID` to change the model. It helps signed-in people with words the engine does not know. Without it the engine reads and answers everything itself.
+For the optional broker-style adviser model, set `AWS_BEDROCK_API_KEY` (or `AWS_BEARER_TOKEN_BEDROCK`) and `AWS_REGION`, and `BEDROCK_MODEL_ID` to change the model. Set `LLM_REQUIRES_AUTH=true` to limit it to signed-in people (otherwise it runs for all visitors within `LLM_DAILY_LIMIT` and `LLM_TOTAL_LIMIT`). The adviser updates the search through checked tools and every fact and number is verified against the engine; without it, the engine reads and answers everything itself.
 
 Run `npm run typecheck`, `npm test` and `npm run build` before publishing. `npx tsx eval/engine.ts` measures how well sentences are read, compares the engine with plain filters, and times it.
 

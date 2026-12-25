@@ -7,7 +7,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, hasSupabase } from "./env";
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  if (!hasSupabase) return supabaseResponse; // 未配置 Supabase → 直接放行
+  if (!hasSupabase || !request.cookies.getAll().some(c => c.name.startsWith("sb-"))) return supabaseResponse; // 未配置或无会话 cookie → 直接放行
 
   const supabase = createServerClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
     cookies: {
@@ -22,8 +22,8 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // 必须调用：它会在需要时刷新会话
-  await supabase.auth.getUser();
+  // 必须调用：它会在需要时刷新会话；Supabase 不可达时不阻塞页面
+  await supabase.auth.getUser().catch(() => {});
 
   return supabaseResponse;
 }

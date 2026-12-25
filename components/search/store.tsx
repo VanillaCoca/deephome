@@ -275,8 +275,8 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   }, [current, deciding, load, markets, settle, t, versions]);
 
   // Three values instead of one: talking, opening the capsule and pointing at a home must not draw every home again.
-  const market = place?.market ?? markets.find(m => m.id === marketId)!, home = homeId ? place?.byId.get(homeId) : undefined;
-  const homes = useMemo(() => ({ markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, opener, pointer }), [markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
+  const market = place?.market ?? markets.find(m => m.id === marketId)!, homePlace = homeId ? [place, draftPlace, ...Object.values(loaded)].find(p => p?.byId.has(homeId)) : undefined, home = homeId ? homePlace?.byId.get(homeId) : undefined;
+  const homes = useMemo(() => ({ markets, market, place, homePlace, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, opener, pointer }), [markets, market, place, homePlace, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
   const talk = { versions, latest, turns, phase, doing, arrived, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin, profile, forget };
   const panel = useMemo(() => ({ open, setOpen }), [open]);
   return { homes, talk, panel };

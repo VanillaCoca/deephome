@@ -40,10 +40,10 @@ function caresOf(brief?: Brief): AimId[] {
  * who care about light. For everybody else it waits with the rest under "more information".
  */
 export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
-  const { decision, version, place, openHome, opener } = useSearch(), text = useText(), t = text.home, { lang } = text, market = place!.market, plans = usePlans(market.id), plan = home.plan ? plans?.[home.plan] : undefined;
+  const { decision, version, place, homePlace, openHome, opener } = useSearch(), here = homePlace ?? place!, sameMarket = here.market.id === place?.market.id, text = useText(), t = text.home, { lang } = text, market = here.market, plans = usePlans(market.id), plan = home.plan ? plans?.[home.plan] : undefined;
   const [season, setSeason] = useState<typeof seasons[number][0]>("spring"), [minutes, setMinutes] = useState(10 * 60), shell = useRef<HTMLDivElement>(null);
-  const ranked: Ranked | undefined = useMemo(() => decision?.ranked.find(r => r.id === home.id) ?? decision?.nearly.find(r => r.id === home.id) ?? decide({ ...startBrief(market), tenure: home.tenure, belongsTo: home.access.only }, [home], market, undefined, lang).ranked[0], [decision, home, market, lang]);
-  const best = decision?.picks[0] && decision.picks[0].id !== home.id ? { home: place!.byId.get(decision.picks[0].id)!, ranked: decision.ranked.find(r => r.id === decision.picks[0].id)! } : undefined;
+  const ranked: Ranked | undefined = useMemo(() => (sameMarket ? decision?.ranked.find(r => r.id === home.id) ?? decision?.nearly.find(r => r.id === home.id) : undefined) ?? decide({ ...startBrief(market), tenure: home.tenure, belongsTo: home.access.only }, [home], market, undefined, lang).ranked[0], [sameMarket, decision, home, market, lang]);
+  const best = sameMarket && decision?.picks[0] && decision.picks[0].id !== home.id ? { home: place!.byId.get(decision.picks[0].id)!, ranked: decision.ranked.find(r => r.id === decision.picks[0].id)! } : undefined;
   const [, month, date] = seasons.find(s => s[0] === season)!, when = useMemo(() => clock(month, date, minutes, market.timeZone), [month, date, minutes, market]);
   const sun = useMemo(() => plan ? sunAt(plan.at, when) : undefined, [plan, when]), lit = useMemo(() => plan && sun ? litSides(plan, home.floor ?? 1, sun).map(s => s.azimuth) : [], [plan, sun, home]);
   const on = keep.favorites.has(home.id), total = ranked?.cost.total ?? home.price, note = total ? againstLabel(ranked?.against, total, market, lang) : undefined;

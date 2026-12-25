@@ -18,8 +18,8 @@ export interface BedrockChatInput {
   maxTokens?: number;
   tools?: object[]; // Anthropic tools 定义（用于工具调用）
 }
-/** What arrives while the model writes: pieces of text, and at the end the whole message, to be sent back as it is. */
-export type Piece = { type: "text"; text: string } | { type: "message"; content: Block[]; stop: string | null; usage?: Record<string, number> };
+/** What arrives while the model writes: pieces of text, a tool starting, and at the end the whole message, to be sent back as it is. */
+export type Piece = { type: "text"; text: string } | { type: "tool"; name: string } | { type: "message"; content: Block[]; stop: string | null; usage?: Record<string, number> };
 
 function requestOf(input: BedrockChatInput) {
   const key = bedrockKey();
@@ -60,7 +60,7 @@ export async function* piecesOf(events: AsyncIterable<any>): AsyncGenerator<Piec
   const content: Block[] = [], inputs: string[] = []; let stop: string | null = null, usage: Record<string, number> | undefined;
   for await (const event of events) {
     if (event.type === "message_start") usage = event.message?.usage;
-    else if (event.type === "content_block_start") { content[event.index] = { ...event.content_block }; inputs[event.index] = ""; }
+    else if (event.type === "content_block_start") { content[event.index] = { ...event.content_block }; inputs[event.index] = ""; if (event.content_block?.type === "tool_use" && typeof event.content_block.name === "string") yield { type: "tool", name: event.content_block.name }; }
     else if (event.type === "content_block_delta") {
       const block = content[event.index], { delta } = event; if (!block) continue;
       if (delta.type === "text_delta") { block.text = (block.text ?? "") + delta.text; yield { type: "text", text: delta.text }; }

@@ -2,6 +2,7 @@
 import { useImperativeHandle, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { RiArrowUpLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
+import { useText } from "@/components/preferences/Language";
 import { read, startBrief } from "@/src/engine";
 import type { Change, Market } from "@/src/engine/types";
 import { cx } from "@/utils/cx";
@@ -20,7 +21,7 @@ export interface FieldHandle { focus: () => void }
 export function Field({ value, onChange, onSubmit, market, markets, placeholder, label, start, busy, large, ref, autoFocus }: {
   value: string; onChange: (value: string) => void; onSubmit: () => void; market: Market; markets: Market[]; placeholder: string; label: string; start?: ReactNode; busy?: boolean; large?: boolean; ref?: Ref<FieldHandle>; autoFocus?: boolean;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null), t = useText();
   useImperativeHandle(ref, () => ({ focus: () => { const f = field.current; f?.focus(); f?.setSelectionRange(f.value.length, f.value.length); } }));
   const marks = useMemo(() => value.trim() ? understood(value, read(value, { brief: startBrief(market), market, markets }).changes) : [], [value, market, markets]);
   const copy = useMemo(() => { let at = 0; const parts: ReactNode[] = []; for (const [a, b] of marks) { parts.push(value.slice(at, a), <mark key={a} className="understood">{value.slice(a, b)}</mark>); at = b; } return [...parts, value.slice(at)]; }, [marks, value]);
@@ -40,7 +41,7 @@ export function Field({ value, onChange, onSubmit, market, markets, placeholder,
     </div>
     <div className={cx("flex items-center gap-2", large && "justify-between ps-0")}>
       {start}
-      <Button type="submit" iconOnly leadingIcon={RiArrowUpLine} aria-label="Send" disabled={!value.trim() || busy} className="rounded-full"/>
+      <Button type="submit" iconOnly leadingIcon={RiArrowUpLine} aria-label={t.capsule.send} disabled={!value.trim() || busy} className="rounded-full"/>
     </div>
   </form>;
 }

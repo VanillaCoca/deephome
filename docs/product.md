@@ -129,10 +129,14 @@ reply stay plain speech. No change is answered with silence.
 
 ### The model
 
-`app/api/chat` keeps the existing Bedrock client (`src/web/bedrock.ts`). The model has two jobs: turn a sentence the reader
-does not fully understand into `Change[]` through one tool, and write two or three sentences from the decision. It gets the
-numbers from the decision and may not add any. Without a key, without a signed-in person, on an error or after a short
-wait, the engine's own reader and writer answer. The product must be good with the model switched off.
+`app/api/chat` uses AWS Bedrock (`src/web/bedrock.ts`) to run a broker-style adviser (`src/web/adviser.ts`). The engine reads
+plain conditions at once, then the adviser converses like an experienced broker: it starts from the person's situation,
+updates or compares the search through checked tools (`change_search`, `what_if`), and recommends real homes with their
+drawbacks, tappable replies and a brief summary of needs (`show`). Every sentence is checked against the engine's facts and
+numbers before reaching the user, and sentences with income or unfair wishes never leave the browser or reach the model.
+Access is gated by `LLM_REQUIRES_AUTH` (signed-in members only when `"true"`, or everyone within per-minute, daily and
+server-wide limits). Without a key, without access, on an error or after a wait, the engine's own reader and writer answer.
+The product must remain good with the model switched off.
 
 ## The interface
 
