@@ -275,5 +275,5 @@ test("rooms are those of the home, and money in Chinese is the money of the plac
   for (const text of ["Street 0 有三个房间。", "Street 0 a trois pièces.", "Street 0 has 4 bedrooms.", "Street 0 tiene tres estancias."]) assert.ok(!says(text), text);
   for (const text of ["Street 0 有四个房间，其中三个是卧室。", "Street 0，三间卧室。", "Street 0 a quatre pièces, dont trois chambres.", "Street 0 多出一个能关门的房间。"]) assert.ok(says(text), text);
   assert.ok(says("Street 0 has 4 bedrooms.", "bedrooms")); assert.ok(!says("Street 0 has 3 bedrooms.", "bedrooms"));
-  const r = await run("风水", deps(fake([{ say: "Street 0 月租 8 000 元。", use: [["show", { homes: [{ id: "h5", why: "租金 10 500 元" }] }]] }])), { lang: "zh-Hans" }); assert.match(r.text, /8\D000 ?克朗/); assert.match(r.advice!.homes[0].why, /克朗/);
+  const r = await run("风水", deps(fake([{ say: "Street 5 月租 10 500 元。", use: [["show", { homes: [{ id: "h5", why: "租金 10 500 元" }] }]] }])), { lang: "zh-Hans" }); assert.match(r.text, /10\D500 ?克朗/); assert.match(r.advice!.homes[0].why, /克朗/);
 });
