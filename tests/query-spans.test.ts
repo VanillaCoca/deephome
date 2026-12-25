@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { interpret } from "../src/catalog/interpret";
@@ -65,8 +66,9 @@ test("search marks a named place and the plain words its results contain", () =>
   assert.deepEqual(searchProperties(new URLSearchParams({ q: near })).spans.map(s => [near.slice(s.start, s.end), s.label]), [
     ["Near Queen Elizabeth Park", "Within 1 km of Queen Elizabeth Park"], ["Vancouver", "Vancouver"],
   ]);
-  const text = "Westmount in Edmonton";
-  assert.deepEqual(searchProperties(new URLSearchParams({ q: text })).spans.map(s => text.slice(s.start, s.end)), ["Westmount", "Edmonton"]);
+  // The homes change every day, so the neighbourhood is one that has a home now.
+  const area = (JSON.parse(readFileSync("src/catalog/properties.json", "utf8")) as { city: string; neighbourhood: string | null }[]).find(home => home.city === "Edmonton" && /^[A-Z][a-z]{4,}$/.test(home.neighbourhood ?? ""))!.neighbourhood!, text = `${area} in Edmonton`;
+  assert.deepEqual(searchProperties(new URLSearchParams({ q: text })).spans.map(s => text.slice(s.start, s.end)), [area, "Edmonton"]);
   assert.deepEqual(searchProperties(new URLSearchParams({ q: "Edmonton purple unicorn" })).spans.map(s => s.label), ["Edmonton"]);
 });
 
