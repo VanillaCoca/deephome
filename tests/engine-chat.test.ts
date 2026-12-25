@@ -177,6 +177,7 @@ test("floors, last days and price comparisons are held against the home", () => 
   const says = (text: string) => book.reader()(text);
   assert.ok(!says("Street 0 在一楼。")); assert.ok(says("Street 0 在地面以上第 1 层。")); assert.ok(!says("Street 0 不用爬楼梯。")); assert.ok(says("Street 1 不用爬楼梯。"));
   assert.ok(!says("Street 0 明天就截止申请。")); assert.ok(says("Street 1 明天就截止申请。")); assert.ok(says("Street 0 还有 4 天截止。"));
+  for (const text of ["La candidature de Street 0 ferme ce soir.", "Street 0 今晚截止。", "Street 0 closes tonight.", "El plazo de Street 0 cierra esta noche."]) assert.ok(!says(text), text);
   assert.ok(!says("Street 0 的租金更低。")); assert.ok(says("Street 0 更便宜，8 000 kr，Street 1 是 8 500 kr。"));
 });
 test("homes that are only for some households are named and not denied", async () => {
