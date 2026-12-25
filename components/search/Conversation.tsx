@@ -6,7 +6,7 @@ import { LogRow, useLogMotion } from "@/components/application/agent-log/agent-l
 import { StreamText } from "@/components/beautiful/StreamText";
 import { Button } from "@/components/base/buttons/button";
 import { useText } from "@/components/preferences/Language";
-import { money } from "@/src/engine";
+import { homeFacts, money } from "@/src/engine";
 import { cx } from "@/utils/cx";
 import { PlanOf, long } from "./Stage";
 import { usePanel, usePlans, useSearch, useTalk, type Result, type Turn } from "./store";
@@ -16,6 +16,22 @@ export function Offers({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   const { say, draft, phase } = useTalk();
   if (!turn.reply.offers.length || turn.draft !== draft || phase === "reading") return null;
   return <div className="mt-3 flex flex-wrap gap-2">{turn.reply.offers.map(offer => <Button key={offer.label} variant="secondary" size="small" className={cx("condense min-h-8", long)} onClick={() => void say(offer.label, offer.changes)}>{offer.label}</Button>)}</div>;
+}
+/** The homes the adviser stands behind, each with its reason in terms of what somebody said. */
+export function Suggestions({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
+  const { place, openHome } = useSearch(), { draftPlace, drafted } = useTalk(), { setOpen } = usePanel(), t = useText(), here = [draftPlace, place].find(p => p?.market.id === turn.market), plans = usePlans(here?.market.id ?? turn.market!);
+  const homes = turn.advice?.homes.flatMap(({ id, why }) => { const home = here?.byId.get(id); return home ? [{ home, why }] : []; }) ?? []; if (!homes.length) return null;
+  return <ul className="mt-3 grid gap-2">{homes.map(({ home, why }) => { const cost = drafted?.ranked.find(r => r.id === home.id)?.cost.total ?? home.price; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
+    className="condense flex w-full cursor-pointer items-start gap-3 rounded-[20px] border border-border-button-default bg-background-primary-default p-2 pe-3.5 text-start outline-none transition-colors duration-150 hover:border-border-button-active focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+    {home.plan && <span className="size-16 shrink-0 overflow-hidden rounded-xl border border-separator-border"><PlanOf home={home} plans={plans} view={110}/></span>}
+    <span className={cx("min-w-0 flex-1 py-0.5", !home.plan && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost != null && <span className="shrink-0 tabular-nums">{money(cost, here!.market)}</span>}</span>
+      <span className="block truncate text-caption-1-regular text-text-tertiary">{t.list([home.area, ...homeFacts(home, here!.market, t.lang)])}</span>{why && <span className="mt-1 block text-body-regular text-pretty text-text-secondary">{why}</span>}</span></button></li>; })}</ul>;
+}
+/** Answers to the adviser's question that can be tapped. Writing something else is always possible. */
+export function Answers({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
+  const { say, phase, turns } = useTalk();
+  if (!turn.advice?.answers.length || phase === "reading" || phase === "telling" || turns.findLast(other => other.kind !== "result")?.id !== turn.id) return null;
+  return <div className="mt-3 flex flex-wrap gap-2">{turn.advice.answers.map(answer => <Button key={answer} variant="secondary" size="small" className={cx("condense min-h-8", long)} onClick={() => void say(answer)}>{answer}</Button>)}</div>;
 }
 /** What the engine did for this answer, folded away. */
 function Steps({ steps }: { steps: string[] }) {
@@ -27,7 +43,7 @@ function Steps({ steps }: { steps: string[] }) {
 /** The answer. When only the conditions changed, it says that the homes did not. */
 function Said({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   const { phase, settle } = useTalk(), { open } = usePanel(), t = useText(), text = turn.reply.text || (turn.same ? t.talk.same : "");
-  return <><p className="text-body-regular text-pretty whitespace-pre-wrap text-text-primary">{open && turn.live && phase === "answering" ? <StreamText text={text} caret={false} onDone={settle}/> : text}</p>{turn.same && turn.reply.text && <p className="mt-1 text-caption-1-regular text-text-tertiary">{t.talk.same}</p>}</>;
+  return <><p className="text-body-regular text-pretty whitespace-pre-wrap text-text-primary">{open && turn.live && (phase === "answering" || phase === "telling") ? <StreamText text={text} caret={false} more={phase === "telling"} onDone={settle}/> : text}</p>{turn.same && turn.reply.text && <p className="mt-1 text-caption-1-regular text-text-tertiary">{t.talk.same}</p>}</>;
 }
 /** A new list that nobody has seen yet: how many homes, which one leads, and the button that puts it on the stage. */
 function Fresh({ result }: { result: Result }) {
@@ -46,7 +62,7 @@ export function Conversation() {
     {turns.length < 2 && <li className="max-w-[44ch] text-body-regular text-pretty text-text-secondary">{t.talk.empty}</li>}
     {turns.map(turn => {
       if (turn.kind === "said") return <li key={turn.id} className="ms-auto max-w-[85%] rounded-[20px] rounded-ee-md bg-background-secondary-default px-4 py-2.5 text-body-regular whitespace-pre-wrap text-text-primary">{turn.text}</li>;
-      if (turn.kind === "reply") return <li key={turn.id} className="max-w-[92%]"><Steps steps={turn.steps}/><Said turn={turn}/><Offers turn={turn}/></li>;
+      if (turn.kind === "reply") return <li key={turn.id} className="max-w-[92%]"><Steps steps={turn.steps}/><Said turn={turn}/><Suggestions turn={turn}/><Offers turn={turn}/><Answers turn={turn}/></li>;
       const v = versions.find(v => v.id === turn.version); if (!v) return null;
       if (v === pending && !v.hand) return <li key={turn.id}><Fresh result={v}/></li>;
       const here = v.id === version?.id;

@@ -12,7 +12,7 @@ import { useText } from "@/components/preferences/Language";
 import { chips } from "@/src/engine";
 import { cx } from "@/utils/cx";
 import { Conditions } from "./Conditions";
-import { Conversation, Offers } from "./Conversation";
+import { Answers, Conversation, Offers, Suggestions } from "./Conversation";
 import { Field, type FieldHandle } from "./Field";
 import { usePanel, useSearch, useTalk, type Turn } from "./store";
 
@@ -83,9 +83,9 @@ export function Capsule() {
   return <>
     <div className="pointer-events-none fixed inset-x-0 z-90 flex justify-center px-3" style={{ bottom: `calc(max(${EDGE}px, env(safe-area-inset-bottom)) + ${HEIGHT + 8}px)` }}>
       <AnimatePresence>{!open && answer && !reading && hidden !== answer.id && !earlier && <motion.div key={answer.id} role="status" initial={{ opacity: 0, y: 12, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: .98, transition: { duration: .14 } }} transition={{ type: "spring", visualDuration: .3, bounce: .1 }}
-        className="pointer-events-auto relative w-full max-w-[560px] origin-bottom rounded-3xl border border-border-button-default bg-background-primary-default p-4 pe-12 shadow-dropdown">
-        <p className="text-body-regular text-pretty text-text-primary">{phase === "answering" ? <StreamText text={answer.reply.text} caret={false} onDone={settle}/> : answer.reply.text}</p>
-        {phase !== "answering" && <Offers turn={answer}/>}
+        className="pointer-events-auto relative w-full max-w-[560px] origin-bottom rounded-3xl border border-border-button-default bg-background-primary-default shadow-dropdown"><div className="max-h-[min(56dvh,520px)] overflow-y-auto overscroll-contain p-4">
+        <p className="pe-8 text-body-regular text-pretty text-text-primary">{phase === "answering" || phase === "telling" ? <StreamText text={answer.reply.text} caret={false} more={phase === "telling"} onDone={settle}/> : answer.reply.text}</p>
+        {phase === "resting" && <><Suggestions turn={answer}/><Offers turn={answer}/><Answers turn={answer}/></>}</div>
         <Button variant="ghost" size="small" iconOnly leadingIcon={RiCloseLine} aria-label={t.capsule.hide} className="absolute end-2 top-2 rounded-full bg-transparent text-text-secondary" onClick={() => { settle(); setHidden(answer.id); }}/>
       </motion.div>}</AnimatePresence>
     </div>

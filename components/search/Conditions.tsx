@@ -5,7 +5,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Meter } from "@/components/beautiful/Meter";
 import { Slider } from "@/components/base/slider/slider";
 import { knowledge, money } from "@/src/engine";
-import type { FilterCost } from "@/src/engine/types";
+import { topics, type FilterCost } from "@/src/engine/types";
 import { useText } from "@/components/preferences/Language";
 import { useTalk } from "./store";
 
@@ -13,6 +13,19 @@ import { useTalk } from "./store";
 const weights = [.35, .6, .95];
 const levelOf = (weight: number) => weight <= .45 ? 0 : weight <= .75 ? 1 : 2;
 const groups = ["must", "aim", "assumed", "scope"] as const;
+
+/** What somebody told about their life, the way the adviser understood it. A line that is wrong can be taken out. */
+function Needs() {
+  const { profile, forget } = useTalk(), t = useText().rules, known = topics.filter(topic => profile[topic]);
+  if (!known.length) return null;
+  return <section aria-labelledby="c-needs">
+    <h3 id="c-needs" className="text-body-regular text-text-secondary">{t.needs}</h3>
+    <dl className="mt-1">{known.map(topic => <div key={topic} className="condense flex items-start gap-3 border-b border-separator-border py-2.5 last:border-0">
+      <div className="min-w-0 flex-1"><dt className="text-caption-1-regular text-text-tertiary">{t.topics[topic]}</dt><dd className="mt-0.5 text-body-regular text-pretty text-text-primary">{profile[topic]}</dd></div>
+      <Button variant="ghost" size="small" iconOnly leadingIcon={RiCloseLine} aria-label={t.remove(t.topics[topic])} className="rounded-full bg-transparent" onClick={() => forget(topic)}/></div>)}</dl>
+    <p className="mt-1 text-caption-1-regular text-text-tertiary">{t.needsNote}</p>
+  </section>;
+}
 
 /** Every condition of the draft, what each one rules out and what it costs. All of it can be changed here or in words. */
 export function Conditions() {
@@ -22,6 +35,7 @@ export function Conditions() {
   const { market } = place, grain = 10 ** Math.max(0, Math.floor(Math.log10(range[1])) - 1), low = Math.floor(range[0] / grain) * grain, high = Math.ceil(range[1] / grain) * grain, amount = draft ?? brief.budget?.amount ?? high;
   const cost = (f: FilterCost) => [f.rulesOut > 0 && t.rules.rulesOut(f.rulesOut), f.saves && f.saves > 0 && t.rules.saves(money(f.saves, market))].filter(Boolean).join(t.lang.startsWith("zh") ? "" : " ");
   return <div className="grid gap-5">
+    <Needs/>
     <section aria-labelledby="c-budget">
       <div className="flex items-baseline justify-between"><h3 id="c-budget" className="text-body-regular text-text-secondary">{t.rules.budget}</h3></div>
       <p className="mt-0.5 text-title-1-medium tracking-tight text-text-primary tabular-nums">{brief.budget || draft != null ? money(amount, market) : t.rules.unset}</p>

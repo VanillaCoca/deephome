@@ -35,13 +35,15 @@ export const zhHant: Messages = {
     send: "送出", hide: "隱藏這則回答", show: count => `查看 ${homes(count)}`, latest: "回到最近一次搜尋", reading: "正在讀取你的訊息",
   },
   talk: {
-    empty: "想到什麼就說什麼，分幾次說都可以。背後的清單先不動，等有了不一樣的結果，這裡會出現按鈕，按了才換。",
+    empty: "先不用想條件。說說你現在住得怎麼樣、哪裡不滿意、為什麼想搬，我來對上合適的房子。背後的列表先不動，等你點了才換。", thinking: "正在考慮你說的情況",
     steps: count => `${count} 步`,
     show: "查看", first: (home, price) => `${home} 排在最前，每月 ${price}`, from: price => `${price} 起`,
     again: (label, count) => `${label}，${homes(count)}。重新查看這次搜尋`, now: (label, count) => `${label}，${homes(count)}。正在查看`,
     same: "排在前面的還是這些房子，清單先不動。", shared: "分享的搜尋",
   },
   rules: {
+    needs: "需求摘要", needsNote: "根據這次對話整理，只用於這次搜尋。",
+    topics: { reason: "搬家原因", present: "目前的住處", household: "居住成員", daily: "日常作息", priorities: "最重視的方面", tradeoffs: "可以取捨的方面", timing: "入住時間" },
     budget: "每月預算", slider: "每月預算", unset: "未設定",
     groups: { must: "必要條件", aim: "優先條件", assumed: "預設考慮的條件", scope: "未列出的房子" },
     rulesOut: count => `排除了 ${homes(count)}。`, saves: amount => `去掉它每月可省 ${amount}。`,
@@ -83,6 +85,7 @@ export const zhHant: Messages = {
     between: (low, high) => `${low} 到 ${high}`, most: high => `不超過 ${high}`, least: low => `不低於 ${low}`, none: "不限",
   },
   home: {
+    more: "其他資訊", map: home => `${home} 和周圍的建築`,
     back: count => `回到 ${homes(count)}`, all: "全部房子", save: "收藏", saved: "已收藏", publisher: "開啟刊登方頁面", unpriced: "未標明價格",
     plan: (home, time) => `${time} 時的 ${home} 和周圍的建築`, season: "季節", days: ["12 月 21 日", "3 月 21 日", "6 月 21 日"], time: "時間",
     lit: (side, floor) => spaced(`陽光照在${side}${floor != null ? `，以${floor <= 0 ? "地面層" : `地面以上第 ${floor} 層`}來看` : ""}。`), blocked: "現在陽光被周圍的樓擋住了。", down: "太陽已經下山。",

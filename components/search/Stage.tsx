@@ -21,7 +21,8 @@ import { Eligible } from "./Eligible";
 import { TradeOff } from "./TradeOff";
 
 const spring = { type: "spring", stiffness: 420, damping: 38 } as const;
-const PAGE = 20;
+const PAGE = 24;
+const grid = "mt-4 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-8";
 /** A button whose label may need two lines on a phone. */
 export const long = "h-auto min-h-9 max-w-full rounded-[18px] whitespace-normal text-start [&>span]:shrink";
 export interface Keeping { favorites: Set<string>; ready: boolean; toggle: (id: string) => void }
@@ -29,7 +30,7 @@ export interface Keeping { favorites: Set<string>; ready: boolean; toggle: (id: 
 export const Stage = memo(function Stage({ keep }: { keep: Keeping }) {
   const { decision, place, difference, change, market, markets, moving, left, failed, version } = useSearch(), plans = usePlans(market.id), t = useText(), [more, setMore] = useState(PAGE), [opened, setOpened] = useState<Set<string>>(new Set());
   useEffect(() => { setMore(PAGE); setOpened(new Set()); }, [version?.id]);
-  // A new building lists many homes that differ only in their floor. They take one row until somebody wants to see them all.
+  // A new building lists many homes that differ only in their floor. They take one card until somebody wants to see them all.
   const [rest, alike] = useMemo(() => {
     const picked = new Set(decision?.picks.map(p => p.id)), rest = (decision?.ranked ?? []).filter(r => !picked.has(r.id)), groups = new Map<string, Ranked[]>();
     for (const r of rest) { const h = place?.byId.get(r.id), key = h ? [h.at?.join() ?? h.title, h.rooms, Math.round(h.size ?? 0), h.access.only].join("|") : r.id; groups.set(key, [...groups.get(key) ?? [], r]); }
@@ -62,15 +63,15 @@ export const Stage = memo(function Stage({ keep }: { keep: Keeping }) {
 
     {rest.length > 0 && <section aria-labelledby="rest" className="mt-14">
       <h2 id="rest" className="text-title-2-medium text-text-primary">{t.stage.rest(rest.length)}</h2>
-      <ul className="mt-3 -mx-3"><AnimatePresence mode="popLayout" initial={false}>{alike.slice(0, more).flatMap((group, i) => { const open = opened.has(group[0].id); return (open ? group : group.slice(0, 1)).map((r, j) => <Row key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} fresh={fresh.has(r.id)} delay={j || i}
+      <ul className={grid}><AnimatePresence mode="popLayout" initial={false}>{alike.slice(0, more).flatMap((group, i) => { const open = opened.has(group[0].id); return (open ? group : group.slice(0, 1)).map((r, j) => <Card key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} fresh={fresh.has(r.id)} delay={j || i}
         alike={j === 0 && group.length > 1 ? { count: group.length - 1, from: Math.min(...group.slice(1).map(r => r.cost.total)), open, toggle: () => setOpened(all => { const next = new Set(all); if (!next.delete(r.id)) next.add(r.id); return next; }) } : undefined}/>); })}</AnimatePresence></ul>
-      {alike.length > more && <Button variant="secondary" className="mt-4 rounded-full" onClick={() => setMore(n => n + PAGE)}>{t.stage.showMore(alike.slice(more, more + PAGE).reduce((n, group) => n + group.length, 0))}</Button>}
+      {alike.length > more && <Button variant="secondary" className="mt-6 rounded-full" onClick={() => setMore(n => n + PAGE)}>{t.stage.showMore(alike.slice(more, more + PAGE).reduce((n, group) => n + group.length, 0))}</Button>}
     </section>}
 
     {nearly.length > 0 && <section aria-labelledby="nearly" className="mt-14">
       <h2 id="nearly" className="text-title-2-medium text-text-primary">{t.stage.nearly}</h2>
       <p className="mt-1 max-w-[60ch] text-body-regular text-text-secondary">{t.stage.nearlyWhy}</p>
-      <ul className="mt-3 -mx-3">{nearly.slice(0, 4).map(r => <Row key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} misses={r.misses}/>)}</ul>
+      <ul className={grid}>{nearly.slice(0, 4).map(r => <Card key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} misses={r.misses}/>)}</ul>
     </section>}
 
     {prices.length > 0 && <section aria-labelledby="prices" className="mt-14">
@@ -101,7 +102,7 @@ export function Credits() {
   return <p className="mt-16 max-w-[76ch] text-caption-1-regular text-text-tertiary">{rich(t.stage.credits(market.source.name, checkedLabel(market, t.lang)), { a: inside => <a className={link} href={market.source.url} rel="noreferrer" target="_blank">{inside}</a>, b: inside => <a className={link} href="/sources">{inside}</a> })}</p>;
 }
 
-function Fresh() { return <span className="shrink-0 rounded-full bg-text-primary px-2 py-0.5 text-caption-2-medium text-background-primary-default">{useText().stage.isNew}</span>; }
+function Fresh({ className }: { className?: string }) { return <span className={cx("shrink-0 rounded-full bg-text-primary px-2 py-0.5 text-caption-2-medium text-background-primary-default", className)}>{useText().stage.isNew}</span>; }
 function Keep({ home, keep, className }: { home: Home; keep: Keeping; className?: string }) {
   const on = keep.favorites.has(home.id), t = useText().stage;
   return <Button variant="secondary" size="small" iconOnly leadingIcon={on ? RiHeart3Fill : RiHeart3Line} aria-label={on ? t.unsave(home.title) : t.save(home.title)} aria-pressed={on} disabled={!keep.ready} onClick={() => keep.toggle(home.id)} className={cx("rounded-full", className)}/>;
@@ -135,21 +136,22 @@ function PickCard({ ref, pick, ranked, home, plans, keep, across, drawn, fresh }
   </motion.article>;
 }
 
-function Row({ ref, ranked, home, plans, keep, fresh, misses, delay = 0, alike }: { ref?: Ref<HTMLLIElement>; ranked: Ranked; home: Home; plans?: Plans; keep: Keeping; fresh?: boolean; misses?: string; delay?: number; alike?: { count: number; from: number; open: boolean; toggle: () => void } }) {
+function Card({ ref, ranked, home, plans, keep, fresh, misses, delay = 0, alike }: { ref?: Ref<HTMLLIElement>; ranked: Ranked; home: Home; plans?: Plans; keep: Keeping; fresh?: boolean; misses?: string; delay?: number; alike?: { count: number; from: number; open: boolean; toggle: () => void } }) {
   const { openHome, place, pointer } = useSearch(), pointed = useIsPointed(home.id), market = place!.market, t = useText();
-  const facts = homeFacts(home, market, t.lang), told = ranked.reasons.filter(r => r.basis !== "unknown" && !facts.includes(r.fact)).slice(0, 2);
+  const facts = homeFacts(home, market, t.lang), told = ranked.reasons.find(r => r.basis !== "unknown" && !facts.includes(r.fact)), note = misses ?? told?.fact;
   return <motion.li ref={ref} layout="position" transition={spring} initial={{ opacity: 0, scale: .98 }} animate={{ opacity: 1, scale: 1, transition: { ...spring, delay: Math.min(delay, 6) * .04 } }} exit={{ opacity: 0, transition: { duration: .12 } }} onPointerEnter={() => pointer.set(home.id)} onPointerLeave={() => pointer.set(null)}
-    className={cx("group relative grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-2xl p-3 transition-colors duration-150 hover:bg-background-secondary-default sm:grid-cols-[72px_minmax(0,15rem)_minmax(0,1fr)_auto_36px] sm:gap-x-6", pointed && "bg-background-secondary-default")}>
-    <div className="row-span-2 size-18 self-start overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default sm:row-span-1 sm:self-center">{home.plan ? <PlanOf home={home} plans={plans} view={110}/> : <span className="grid size-full place-items-center"><RiBuildingLine aria-hidden className="size-5 text-foreground-icon-quaternary"/></span>}</div>
-    <div className="min-w-0">
-      <h3 className="flex items-center gap-2 text-body-medium text-text-primary"><button type="button" onClick={() => openHome(home.id)} className="min-w-0 cursor-pointer truncate text-start outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring">{home.title}</button>{fresh && <Fresh/>}</h3>
-      <p className="truncate text-body-regular text-text-secondary">{home.area}</p>
-      <p className="truncate text-caption-1-regular text-text-tertiary">{t.list(facts)}</p>
+    className={cx("group relative isolate flex min-w-0 flex-col before:pointer-events-none before:absolute before:-inset-2 before:-z-10 before:rounded-3xl before:transition-colors before:duration-150 hover:before:bg-background-secondary-default", pointed && "before:bg-background-secondary-default")}>
+    <div className={cx("relative aspect-square overflow-hidden rounded-2xl border border-separator-border bg-background-secondary-default transition-colors duration-150 group-hover:border-border-button-active", pointed && "border-border-button-active")}>
+      {home.plan && (!plans || plans[home.plan]) ? <PlanOf home={home} plans={plans} view={130}/> : <span className="grid size-full place-items-center"><RiBuildingLine aria-hidden className="size-7 text-foreground-icon-quaternary"/></span>}
+      {fresh && <Fresh className="pointer-events-none absolute start-2.5 top-2.5"/>}
+      <Keep home={home} keep={keep} className="absolute end-2.5 top-2.5 z-10"/>
     </div>
-    <div className="order-last col-span-2 col-start-2 min-w-0 text-body-regular text-text-secondary sm:order-none sm:col-span-1 sm:col-start-auto">{misses ? <p className="text-pretty text-text-primary">{misses}</p> : told.map(r => <p key={r.aim} className="truncate">{r.fact}</p>)}
-      {alike && <button type="button" aria-expanded={alike.open} onClick={alike.toggle} className="relative z-10 mt-1 flex cursor-pointer items-center gap-1 rounded-md text-start text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{alike.open ? t.stage.fewer : t.stage.alike(alike.count, money(alike.from, market))}<RiArrowDownSLine aria-hidden className={cx("size-4 shrink-0 text-foreground-icon-tertiary transition-transform duration-150", alike.open && "rotate-180")}/></button>}</div>
-    <p className="self-start text-end tabular-nums max-sm:col-start-3 max-sm:row-start-1 sm:self-center"><span className="block text-body-medium text-text-primary">{money(ranked.cost.total, market)}</span><span className="text-caption-1-regular text-text-tertiary">{t.stage.fit(ranked.fit)}</span></p>
-    <Keep home={home} keep={keep} className="relative z-10 border-transparent bg-transparent shadow-none max-sm:col-start-3 max-sm:row-start-1 max-sm:-me-1.5 max-sm:-mb-2 max-sm:self-end max-sm:justify-self-end"/>
+    <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums"><span className="text-headline-medium whitespace-nowrap text-text-primary">{money(ranked.cost.total, market)}</span><span className="text-caption-1-regular whitespace-nowrap text-text-tertiary">{t.stage.fit(ranked.fit)}</span></p>
+    <h3 className="mt-0.5 text-body-medium text-text-primary"><button type="button" onClick={() => openHome(home.id)} className="block w-full cursor-pointer truncate text-start outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring focus-visible:after:ring-offset-4 focus-visible:after:ring-offset-background-full">{home.title}</button></h3>
+    {home.area && <p className="truncate text-body-regular text-text-secondary">{home.area}</p>}
+    {facts.length > 0 && <p className="mt-1 line-clamp-2 break-words text-caption-1-regular text-text-tertiary tabular-nums">{t.list(facts)}</p>}
+    {note && <p className={cx("mt-1.5 line-clamp-2 break-words text-caption-1-regular tabular-nums", misses ? "text-text-primary" : "text-text-secondary")}>{note}</p>}
+    {alike && <button type="button" aria-expanded={alike.open} onClick={alike.toggle} className="relative z-10 mt-2 inline-flex max-w-full cursor-pointer items-start gap-1 self-start rounded-md text-start text-caption-1-medium text-text-primary tabular-nums outline-none transition-colors duration-150 hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-border-focus-ring"><span className="min-w-0 break-words">{alike.open ? t.stage.fewer : t.stage.alike(alike.count, money(alike.from, market))}</span><RiArrowDownSLine aria-hidden className={cx("size-4 shrink-0 text-foreground-icon-tertiary transition-transform duration-150 motion-reduce:transition-none", alike.open && "rotate-180")}/></button>}
   </motion.li>;
 }
 

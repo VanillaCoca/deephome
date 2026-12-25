@@ -258,9 +258,18 @@ export interface Reply {
   /** Buttons under the reply. Each is a ready change, never a new sentence to parse. */
   offers: { label: string; changes: Change[] }[];
 }
+/** What somebody told about their life, one line for each side of it. It explains the search and never ranks a home by itself. */
+export const topics = ["reason", "present", "household", "daily", "priorities", "tradeoffs", "timing"] as const;
+export type Topic = (typeof topics)[number];
+export type Profile = Partial<Record<Topic, string>>;
+/** A home that the adviser stands behind, with the reason in terms of what the person said. */
+export interface Suggestion { id: string; why: string }
+/** What stands under the adviser's words: homes, answers somebody can tap, and what was learned about them. */
+export interface Advice { homes: Suggestion[]; answers: string[]; profile: Profile }
 export type ChatEvent =
   | { type: "step"; text: string }
   | { type: "changes"; changes: Change[] }
   | { type: "text"; delta: string }
+  | ({ type: "advice" } & Advice)
   | { type: "done"; by: "model" | "engine" }
   | { type: "error"; message: string };

@@ -42,13 +42,15 @@ export const es: Messages = {
     send: "Enviar", hide: "Ocultar esta respuesta", show: n => `Ver ${homes(n)}`, latest: "Volver a la última búsqueda", reading: "Leyendo tu mensaje",
   },
   talk: {
-    empty: "Di lo que te importa, en tantos pasos como quieras. Las viviendas de detrás no cambian hasta que hay una lista mejor. Entonces aparece un botón para verla.",
+    empty: "No hace falta pensar en criterios. Cuéntame cómo vives ahora, qué no funciona y por qué quieres mudarte. Yo lo relaciono con las viviendas, y la lista de atrás solo cambia cuando tú lo dices.", thinking: "Pienso en lo que has contado",
     steps: n => count("es", n, "paso", "pasos"),
     show: "Ver", first: (home, price) => `${home} va primero, por ${price} al mes`, from: price => `desde ${price}`,
     again: (label, n) => `${label}, ${homes(n)}. Volver a ver esta búsqueda`, now: (label, n) => `${label}, ${homes(n)}. Se muestra ahora`,
     same: "Las mismas viviendas siguen primero, así que la lista no cambia.", shared: "Búsqueda compartida",
   },
   rules: {
+    needs: "Resumen de tus necesidades", needsNote: "Sale de esta conversación y solo se usa para esta búsqueda.",
+    topics: { reason: "Motivo de la mudanza", present: "Vivienda actual", household: "Personas en el hogar", daily: "Rutina diaria", priorities: "Prioridades principales", tradeoffs: "Concesiones posibles", timing: "Fecha de mudanza" },
     budget: "Presupuesto mensual", slider: "Presupuesto mensual", unset: "Sin fijar",
     groups: { must: "Criterios obligatorios", aim: "Criterios prioritarios", assumed: "Criterios incluidos por defecto", scope: "Viviendas no mostradas" },
     rulesOut: n => `Descarta ${homes(n)}.`, saves: amount => `Sin este criterio podrías ahorrar ${amount} al mes.`,
@@ -91,6 +93,7 @@ export const es: Messages = {
     between: (low, high) => `De ${low} a ${high}`, most: high => `Hasta ${high}`, least: low => `Desde ${low}`, none: "Sin límite",
   },
   home: {
+    more: "Más información", map: home => `${home} y los edificios de alrededor`,
     back: n => n < 2 ? "Volver a la lista" : `Las ${number(n, "es")} viviendas`, all: "Todas las viviendas", save: "Guardar", saved: "Guardada", publisher: "Abrir la página del anunciante", unpriced: "Precio sin indicar",
     plan: (home, time) => `${home} y los edificios de alrededor a ${/^0?1(?::|\b)/.test(time) ? "la" : "las"} ${time}`, season: "Estación del año", days: ["21 dic", "21 mar", "21 jun"], time: "Hora del día",
     lit: (side, floor) => `El sol da en ${side}${floor != null ? `, a la altura de la ${floorName(floor)}` : ""}.`, blocked: "Los edificios de alrededor tapan el sol a esta hora.", down: "El sol está bajo el horizonte.",

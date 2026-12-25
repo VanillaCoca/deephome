@@ -138,6 +138,9 @@ const costly = /\b(?:what|how much)\b.*\bcosts?\b|\bcosts how much\b|\bhow much 
 const curious = /^[\s¿¡]*(?:but |and |so |ok |no )?why\b|\bcompare\b|\bwhats? (?:is )?the difference\b|为什么|为何|为啥|对比一?下?|比较一下|比一比|(?:有什么|有何|哪里)(?:区别|不同|差别|不一样)|差在哪/;
 export const asksCost = (text: string) => costly.test(understood(text));
 export const asksWhy = (text: string) => curious.test(understood(text));
+/** "Just tell me which one." */
+const picking = /\b(?:recommend(?:ation)?s?|suggest(?:ion)?s?|just show me|surprise me|which (?:one|home|flat|apartment) (?:would|should|do|is)|what would you (?:pick|choose|take)|recommande[rz]?|conseille[rz]?|laquelle|lequel|recomien\w*|recomenda\w*|aconsej\w*|cual (?:elegirias|me)|rekommendera\w*)\b|推荐|帮我(?:选|挑)|哪一?[套间个](?:最|比较|更)?(?:好|合适|适合)|直接(?:给|看|说|推|选|告诉)|随便(?:来|看|推)/;
+export const asksPick = (text: string) => picking.test(plain(text));
 
 /* ---------------------------------------------------------------- features */
 
@@ -288,9 +291,13 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   const two = /\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b.*\bi (?:earn|make)\b|\bi (?:earn|make)\b.*\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b|我(?:赚|挣|月入|年入|收入|月薪|年薪|工资).*(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友)|(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友).*我(?:赚|挣|月入|年入|收入|月薪|年薪|工资)/.test(t.text); // two people of one household who earn
   for (const [pattern, words] of limits) t = t.reword(pattern, words);
   for (const [pattern, count] of clock) t = t.reword(pattern, m => count(m) + (zh ? "分钟" : " min"));
-  take(/\b(?:start (?:over|again|fresh)|reset(?: everything)?|clear (?:everything|all)|new search|borja om|recommencer)\b|重新开始|从头(?:开始|来)|重来|清空|全部清除/, () => {
+  // "Start over" clears the search when it stands at the front. After a story it is about a life: "just divorced, I want to start over".
+  take(/\b(?:start (?:over|again|fresh)|reset(?: everything)?|clear (?:everything|all)|new search|borja om|recommencer)\b|重新开始|从头(?:开始|来)|重来|清空|全部清除/, match => {
+    if (match.index! > (zh ? 4 : 18)) return false;
     add({ do: "budget", amount: null, said: "" }, ...now.musts.map((m): Change => ({ do: "dropMust", key: m.key, ...(m.key === "feature" ? { feature: m.feature } : {}) })), ...now.aims.filter(a => a.said).map((a): Change => ({ do: "dropAim", id: a.id })), ...(now.goTo ? [{ do: "goTo" as const, place: null }] : []));
   });
+  // The home they live in now is a story, not a wish: "our studio is driving us mad" asks for no studio. What is wrong with it stays to be read.
+  take(/\b(?:my|our|mon|ma|notre|mi|nuestr[oa]) (?:(?:current|present|old|tiny|little|small|cramped|shared|petite?|vieil|pequen[oa]|viej[oa]) )*(?:studio|estudio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|place|house|room|appart(?:ement)?|logement|chambre|piso|casa|apartamento|habitacion)\b(?: actuel(?:le)?| actual)?|\b(?:(?:we|i) (?:(?:currently|now) )?(?:live|rent|share)|(?:we are|i am|im|were) (?:currently |now )?(?:living|renting|sharing|stuck)) (?:in )?(?:an? )?(?:(?:tiny|little|small|cramped|shared|dark|noisy) )*(?:studio|bedsit|(?:one|two|three|four|\d)[- ]?(?:bed(?:room)?|room)s?(?: (?:flat|apartment|place|home))?|flat|apartment|room)\b|(?:现在|目前|如今|当前)(?:住|租|待)(?:的|在|着)*(?:是|了)?(?:一?[个间套])?(?:(?:\d+(?:\.\d+)?|[一二两三四五六七八九十]+)多?(?:平方?米?|㎡|m2|个?平))?(?:的)?(?:大?单间|开间|studio|[一二两三四]居室?|[一二两三四]室[一二两]厅|合租房?|次卧|主卧|隔断间?|房子|地方|公寓)?/, () => {});
   const notOnly = /(?:\b(?:not?|dont|pas) (?:only|just|necessarily|solo|solamente|unicamente|seulement|uniquement)(?: (?:in|at|near))?|不(?:只|仅|光)(?:是|在|要|想)*) *$/;
   const at = (sign: string) => found[sign.charCodeAt(0) - FIRST];
   const asPlace = (mention: Mention): Place | undefined => {

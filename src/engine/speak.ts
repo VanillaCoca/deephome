@@ -15,7 +15,7 @@ import { aimLabel, knowledge } from "./knowledge";
 import { plain, understood } from "./language";
 import { marketName } from "./names";
 import { priceName } from "./prices";
-import { asksCost, asksWhy } from "./read";
+import { asksCost, asksPick, asksWhy } from "./read";
 import type { Access, AimId, Change, Decision, FilterCost, Home, Market, Must, PriceId, Reply, Swap } from "./types";
 import { groupName, money, monthly } from "./words";
 
@@ -183,8 +183,25 @@ const mayApplyFor: Tell<[gone: number]> = {
 };
 const staysHere: Say = { en: "What you earn stays on this page and never changes the order.", "zh-Hans": "收入只留在这个页面里，不参与排序。", "zh-Hant": "收入只留在這個頁面裡，不參與排序。", fr: "Vos revenus restent sur cette page et ne changent jamais l’ordre.", es: "Lo que ganas se queda en esta página y nunca cambia el orden." };
 const incomeAside: Say = { en: "I do not keep or rank by what you earn. Homes with an income limit show it.", "zh-Hans": "我不保存你的收入，也不按它排序。有收入限制的房子会写明。", "zh-Hant": "我不保存你的收入，也不按它排序。有收入限制的房子會寫明。", fr: "Je ne garde pas vos revenus et je ne classe pas d’après eux. Les logements sous plafond de revenus l’indiquent.", es: "No guardo lo que ganas ni ordeno por ello. Las viviendas con límite de ingresos lo indican." };
-const lostOnly: Tell<[words: string]> = { en: w => `I did not understand ${w}, so nothing changed.`, "zh-Hans": w => `${w}我没听懂，搜索没有变。`, "zh-Hant": w => `${w}我沒聽懂，搜尋沒有變。`, fr: w => `Je n’ai pas compris ${w}, donc rien n’a changé.`, es: w => `No he entendido ${w}, así que no ha cambiado nada.` };
-const lostToo: Tell<[words: string]> = { en: w => `I did not understand ${w}.`, "zh-Hans": w => `${w}我没听懂。`, "zh-Hant": w => `${w}我沒聽懂。`, fr: w => `Je n’ai pas compris ${w}.`, es: w => `No he entendido ${w}.` };
+/* Words that no home can answer yet are where the interesting part starts, so the reply asks what is behind them. */
+const lostOnly: Tell<[words: string]> = {
+  en: w => `I cannot tie ${w} to a home yet. What bothers you most about where you live now?`, "zh-Hans": w => `${w}我还对应不到具体的房子。现在住的地方，最让你不满意的是什么？`, "zh-Hant": w => `${w}我還對應不到具體的房子。現在住的地方，最讓你不滿意的是什麼？`,
+  fr: w => `Je ne sais pas encore relier ${w} à un logement. Qu’est-ce qui vous gêne le plus là où vous vivez\u00a0?`, es: w => `Todavía no sé relacionar ${w} con una vivienda. ¿Qué es lo que más te molesta de donde vives ahora?`,
+};
+const lostToo: Tell<[words: string]> = {
+  en: w => `I have not used ${w} yet. What would it change in your day?`, "zh-Hans": w => `${w}还没有用上，它对你的日常意味着什么？`, "zh-Hant": w => `${w}還沒有用上，它對你的日常意味著什麼？`,
+  fr: w => `Je n’ai pas encore utilisé ${w}. Qu’est-ce que cela changerait dans vos journées\u00a0?`, es: w => `Aún no he usado ${w}. ¿Qué cambiaría en tu día a día?`,
+};
+const greeting = /^\W*(?:(?:hi|hello|hey|good (?:morning|afternoon|evening)|hej|bonjour|bonsoir|salut|hola|buen[oa]s(?: (?:dias|tardes|noches))?)(?: (?:there|deephome|you|a tous|que tal))?|你好|您好|嗨|哈[喽啰]|在吗|早上好|晚上好)[\W啊呀吗]*$/;
+const welcome: Say = {
+  en: "Hello. Leave the conditions aside for a moment: what makes you want to move?", "zh-Hans": "你好。先不用想条件，说说是什么让你想换个地方住？", "zh-Hant": "你好。先不用想條件，說說是什麼讓你想換個地方住？",
+  fr: "Bonjour. Laissez les critères de côté un instant\u00a0: qu’est-ce qui vous donne envie de déménager\u00a0?", es: "Hola. Deja los criterios a un lado por un momento: ¿qué te hace querer mudarte?",
+};
+/** What usually drives people out of a home, each as an answer to those questions and as what follows from it. */
+const troubles: [AimId, Say][] = [
+  ["quiet", { en: "Too noisy", "zh-Hans": "现在的家太吵", "zh-Hant": "現在的家太吵", fr: "Trop bruyant", es: "Demasiado ruido" }], ["light", { en: "Too dark", "zh-Hans": "光线太暗", "zh-Hant": "光線太暗", fr: "Trop sombre", es: "Poca luz" }],
+  ["space", { en: "Too small", "zh-Hans": "空间太小", "zh-Hant": "空間太小", fr: "Trop petit", es: "Poco espacio" }], ["commute", { en: "Too far from work", "zh-Hans": "通勤太远", "zh-Hant": "通勤太遠", fr: "Trop loin du travail", es: "Lejos del trabajo" }],
+];
 const already: Say = { en: "That is already counted, so nothing changed.", "zh-Hans": "这些已经算进去了，搜索没有变。", "zh-Hant": "這些已經算進去了，搜尋沒有變。", fr: "C’est déjà pris en compte, donc rien n’a changé.", es: "Eso ya se tiene en cuenta, así que no ha cambiado nada." };
 const none: Say = { en: "No home meets all of that today", "zh-Hans": "今天没有房子全部符合", "zh-Hant": "今天沒有房子全部符合", fr: "Aucun logement ne réunit tout cela aujourd’hui", es: "Hoy ninguna vivienda cumple todo eso" };
 const orElse: Tell<[what: string, n: number]> = { en: (w, n) => `Without ${w} there ${n === 1 ? "is" : "are"} ${n}.`, "zh-Hans": (w, n) => `去掉${w}就有 ${n} 套。`, "zh-Hant": (w, n) => `去掉${w}就有 ${n} 間。`, fr: (w, n) => `Sans ${w}, il y en a ${n}.`, es: (w, n) => `Sin ${w} hay ${n}.` };
@@ -233,7 +250,7 @@ export function speak({ said = "", lang = "en", changes, before, after, market, 
   const scene: Scene = { changes, before, after, market, homes, lang, about, now: at?.getTime() }, zh = isChinese(lang), gap = zh ? "" : " ", stop = zh ? "。" : ".", out: string[] = [], actions: Reply["offers"] = [];
   // An offer that would leave the brief as it is has nothing to offer.
   const now = JSON.stringify(after.brief), reply = (offers: Reply["offers"]): Reply => ({ text: out.join(gap), offers: offers.filter(o => JSON.stringify(apply(after.brief, o.changes)) !== now) });
-  const lost = or(leftover.slice(0, 2).map(words => quoted(words, lang)), lang);
+  const lost = or(leftover.filter(words => !asksPick(words)).slice(0, 2).map(words => quoted(words, lang)), lang);
   const refused = isUnfair(said), swap = after.swaps.find(x => !before?.swaps.some(y => y.id === x.id)) ?? after.swaps[0], stretch = after.picks.find(p => p.kind === "stretch");
   if (swap) actions.push({ label: swapLabel(swap, lang), changes: swap.accept });
   const over = stretch && after.brief.tenure === "rent" ? costIn(stretch.id, after, market, homes) : undefined;
@@ -245,9 +262,9 @@ export function speak({ said = "", lang = "en", changes, before, after, market, 
   else if (after.brief.income && changes.some(c => c.do === "income")) { if (after.ranked.length) out.push(mayApplyFor[lang](after.filters.find(f => f.id === "scope:income")?.rulesOut ?? 0)); out.push(staysHere[lang]); }
   else if (statesIncome(said)) out.push(incomeAside[lang]);
   if (!changes.length && !out.length && said) {
-    const told = factAsked(said) || asksCost(said) || asksWhy(said) ? answer(said, scene) : undefined;
-    out.push(told ?? (lost ? lostOnly[lang](lost) : already[lang]));
-    return reply(told ? actions.slice(0, 2) : []);
+    const told = factAsked(said) || asksCost(said) || asksWhy(said) || asksPick(said) ? answer(said, scene) : undefined, hello = !told && greeting.test(plain(said));
+    out.push(told ?? (hello ? welcome[lang] : lost ? lostOnly[lang](lost) : already[lang]));
+    return reply(told ? actions.slice(0, 2) : hello || lost ? troubles.filter(([id]) => !after.brief.aims.some(a => a.id === id && a.said)).map(([id, label]) => ({ label: label[lang], changes: [{ do: "aim", aim: { id, weight: .7, said: label[lang] } }] })) : []);
   }
   if (!after.ranked.length) {
     // The single condition that hides most homes is the one worth talking about.

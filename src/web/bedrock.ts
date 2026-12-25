@@ -8,61 +8,84 @@ const MODEL_ID = process.env.BEDROCK_MODEL_ID || "us.anthropic.claude-sonnet-4-6
 const ENDPOINT = `https://bedrock-runtime.${REGION}.amazonaws.com`;
 
 export type Role = "user" | "assistant";
-export interface BedrockMessage {
-  role: Role;
-  content: any; // string 或 Anthropic content blocks（含 tool_use / tool_result）
-}
+/** One part of a message in the format of the Messages API: text, tool_use, tool_result or thinking. */
+export interface Block { type: string; text?: string; id?: string; name?: string; input?: any; [more: string]: unknown }
+export interface BedrockMessage { role: Role; content: string | Block[] }
 
 export interface BedrockChatInput {
   messages: BedrockMessage[];
-  system?: string;
+  system?: string | Block[];
   maxTokens?: number;
-  temperature?: number;
-  tools?: any[]; // Anthropic tools 定义（用于工具调用）
-  toolChoice?: any;
+  tools?: object[]; // Anthropic tools 定义（用于工具调用）
 }
+/** What arrives while the model writes: pieces of text, and at the end the whole message, to be sent back as it is. */
+export type Piece = { type: "text"; text: string } | { type: "message"; content: Block[]; stop: string | null; usage?: Record<string, number> };
 
-// 返回 Anthropic 原始响应：{ id, content:[...], stop_reason, usage, ... }
-export async function bedrockChat(input: BedrockChatInput): Promise<any> {
+function requestOf(input: BedrockChatInput) {
   const key = bedrockKey();
   if (!key) throw new Error("缺少 Bedrock API key（在 .env 设 AWS_BEARER_TOKEN_BEDROCK 或 AWS_BEDROCK_API_KEY）");
-
-  const body: any = {
-    anthropic_version: "bedrock-2023-05-31",
-    max_tokens: input.maxTokens ?? 1024,
-    messages: input.messages,
-  };
-  if (input.system) body.system = input.system;
-  if (input.temperature != null) body.temperature = input.temperature;
-  if (input.tools) body.tools = input.tools;
-  if (input.toolChoice) body.tool_choice = input.toolChoice;
-
-  const res = await fetch(`${ENDPOINT}/model/${MODEL_ID}/invoke`, {
+  return {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    throw new Error(`Bedrock ${res.status}: ${await res.text()}`);
-  }
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ anthropic_version: "bedrock-2023-05-31", max_tokens: input.maxTokens ?? 1024, messages: input.messages, ...(input.system ? { system: input.system } : {}), ...(input.tools ? { tools: input.tools } : {}) }),
+  };
+}
+// 返回 Anthropic 原始响应：{ id, content:[...], stop_reason, usage, ... }
+export async function bedrockChat(input: BedrockChatInput): Promise<any> {
+  const res = await fetch(`${ENDPOINT}/model/${MODEL_ID}/invoke`, requestOf(input));
+  if (!res.ok) throw new Error(`Bedrock ${res.status}: ${await res.text()}`);
   return res.json();
+}
+
+/**
+ * Bedrock streams in frames of its own (application/vnd.amazon.eventstream): the length of the frame, the length of its
+ * headers and a checksum, 4 bytes each, then the headers, the payload and another checksum. HTTPS already protects the
+ * bytes, so the checksums are not computed again. The payload of a "chunk" holds one event of the Messages API in base64.
+ */
+export async function* framesOf(body: AsyncIterable<Uint8Array>): AsyncGenerator<any> {
+  let rest = new Uint8Array(0); const words = new TextDecoder();
+  for await (const part of body) {
+    const both = new Uint8Array(rest.length + part.length); both.set(rest); both.set(part, rest.length); rest = both;
+    while (rest.length >= 12) {
+      const head = new DataView(rest.buffer, rest.byteOffset), size = head.getUint32(0), headers = head.getUint32(4); if (size < 16 || size > 16e6) throw new Error("Bedrock: not an event stream");
+      if (rest.length < size) break;
+      const payload = JSON.parse(words.decode(rest.subarray(12 + headers, size - 4)) || "{}"); rest = rest.slice(size);
+      if (typeof payload.bytes !== "string") throw new Error(`Bedrock: ${payload.message ?? "the stream broke off"}`);
+      yield JSON.parse(Buffer.from(payload.bytes, "base64").toString("utf8"));
+    }
+  }
+}
+/** The events of one message, put together again. */
+export async function* piecesOf(events: AsyncIterable<any>): AsyncGenerator<Piece> {
+  const content: Block[] = [], inputs: string[] = []; let stop: string | null = null, usage: Record<string, number> | undefined;
+  for await (const event of events) {
+    if (event.type === "message_start") usage = event.message?.usage;
+    else if (event.type === "content_block_start") { content[event.index] = { ...event.content_block }; inputs[event.index] = ""; }
+    else if (event.type === "content_block_delta") {
+      const block = content[event.index], { delta } = event; if (!block) continue;
+      if (delta.type === "text_delta") { block.text = (block.text ?? "") + delta.text; yield { type: "text", text: delta.text }; }
+      else if (delta.type === "input_json_delta") inputs[event.index] += delta.partial_json;
+      else if (delta.type === "thinking_delta") block.thinking = String(block.thinking ?? "") + delta.thinking;
+      else if (delta.type === "signature_delta") block.signature = delta.signature;
+    } else if (event.type === "content_block_stop") {
+      const block = content[event.index];
+      // A message that was cut off at its limit can end in the middle of a tool call. Its stop says so, and nobody runs that call.
+      if (block?.type === "tool_use") try { block.input = JSON.parse(inputs[event.index] || "{}"); } catch { block.input = {}; }
+    }
+    else if (event.type === "message_delta") { stop = event.delta?.stop_reason ?? stop; usage = { ...usage, ...event.usage }; }
+  }
+  if (!stop) throw new Error("Bedrock: the stream ended early");
+  yield { type: "message", content: content.filter(Boolean), stop, usage };
+}
+export async function* bedrockStream(input: BedrockChatInput, signal?: AbortSignal): AsyncGenerator<Piece> {
+  const res = await fetch(`${ENDPOINT}/model/${MODEL_ID}/invoke-with-response-stream`, { ...requestOf(input), signal });
+  if (!res.ok || !res.body) throw new Error(`Bedrock ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  yield* piecesOf(framesOf(res.body as unknown as AsyncIterable<Uint8Array>));
 }
 
 // 从响应里取纯文本
 export function textOf(resp: any): string {
-  return (resp?.content ?? [])
-    .filter((b: any) => b?.type === "text")
-    .map((b: any) => b.text)
-    .join("");
-}
-
-// 从响应里取工具调用块（tool_use）
-export function toolUsesOf(resp: any): { id: string; name: string; input: any }[] {
-  return (resp?.content ?? []).filter((b: any) => b?.type === "tool_use");
+  return (resp?.content ?? []).filter((b: any) => b?.type === "text").map((b: any) => b.text).join("");
 }
 
 // 把 Bedrock 封成意图引擎的 LLMAdapter（complete(prompt) -> text）

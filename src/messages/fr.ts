@@ -47,13 +47,15 @@ export const fr: Messages = {
     send: "Envoyer", hide: "Masquer cette réponse", show: n => `Afficher ${homes(n)}`, latest: "Revenir à la dernière recherche", reading: "Lecture de votre message",
   },
   talk: {
-    empty: "Dites ce qui compte, en autant d’étapes que vous voulez. Les logements affichés derrière restent les mêmes jusqu’à ce qu’il y ait une meilleure liste. Un bouton permet alors de la voir.",
+    empty: "Pas besoin de penser en critères. Dites-moi comment vous vivez aujourd’hui, ce qui ne va pas et pourquoi vous voulez déménager. Je fais le lien avec les logements, et la liste derrière ne change que si vous le demandez.", thinking: "Je réfléchis à ce que vous avez dit",
     steps: n => count("fr", n, "étape", "étapes"),
     show: "Afficher", first: (home, price) => `${home} arrive en tête, à ${price} par mois`, from: price => `à partir de ${price}`,
     again: (label, n) => `${label}, ${homes(n)}. Afficher de nouveau cette recherche`, now: (label, n) => `${label}, ${homes(n)}. Affichée en ce moment`,
     same: "Les mêmes logements restent en tête, donc la liste ne change pas.", shared: "Recherche partagée",
   },
   rules: {
+    needs: "Résumé de vos besoins", needsNote: "Tiré de cette conversation et utilisé seulement pour cette recherche.",
+    topics: { reason: "Motif du déménagement", present: "Logement actuel", household: "Occupants", daily: "Quotidien", priorities: "Priorités principales", tradeoffs: "Concessions possibles", timing: "Date d’emménagement" },
     budget: "Budget mensuel", slider: "Budget mensuel", unset: "Non fixé",
     groups: { must: "Critères obligatoires", aim: "Critères prioritaires", assumed: "Critères pris en compte par défaut", scope: "Logements non affichés" },
     rulesOut: n => `Écarte ${homes(n)}.`, saves: amount => `Sans ce critère, vous pourriez économiser ${amount} par mois.`,
@@ -96,6 +98,7 @@ export const fr: Messages = {
     between: (low, high) => `De ${low} à ${high}`, most: high => `Jusqu’à ${high}`, least: low => `À partir de ${low}`, none: "Sans plafond",
   },
   home: {
+    more: "Autres informations", map: home => `${home} et les bâtiments autour`,
     back: n => n < 2 ? "Retour à la liste" : `Les ${number(n, "fr")} logements`, all: "Tous les logements", save: "Enregistrer", saved: "Enregistré", publisher: "Ouvrir la page de l’annonceur", unpriced: "Prix non précisé",
     plan: (home, time) => `${home} et les bâtiments alentour à ${time}`, season: "Saison", days: ["21 déc.", "21 mars", "21 juin"], time: "Heure de la journée",
     lit: (side, floor) => `Le soleil éclaire ${side}${floor != null ? `, à hauteur du ${floorName(floor)}` : ""}.`, blocked: "Les bâtiments alentour cachent le soleil à cette heure.", down: "Le soleil est sous l’horizon.",

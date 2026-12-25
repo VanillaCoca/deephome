@@ -40,7 +40,7 @@ export const en = {
     send: "Send", hide: "Hide this answer", show: (n: number) => `Show ${homes(n)}`, latest: "Back to the latest search", reading: "Reading your message",
   },
   talk: {
-    empty: "Say what matters, in as many steps as you like. The homes behind stay as they are until there is a better list, and then a button shows it.",
+    empty: "No need to think in conditions. Tell me how you live now, what does not work there and why you want to move. I will match that with the homes, and the list behind only changes when you say so.", thinking: "Thinking about what you said",
     steps: (n: number) => count("en", n, "step", "steps"),
     /** On the button of a new result. */
     show: "Show", first: (home: string, price: string) => `${home} comes first, for ${price} a month`, from: (price: string) => `from ${price}`,
@@ -49,6 +49,8 @@ export const en = {
     same: "The same homes lead, so the list stays as it is.", shared: "Shared search",
   },
   rules: {
+    needs: "Summary of your needs", needsNote: "Taken from this conversation and used only for this search.",
+    topics: { reason: "Reason for moving", present: "Current home", household: "Household", daily: "Daily routine", priorities: "Main priorities", tradeoffs: "Acceptable trade-offs", timing: "Moving date" },
     budget: "Monthly budget", slider: "Monthly budget", unset: "Not set",
     groups: { must: "Required", aim: "Preferred", assumed: "Included by default", scope: "Homes not shown" },
     rulesOut: (n: number) => `Rules out ${homes(n)}.`, saves: (amount: string) => `Without it you could save ${amount} a month.`,
@@ -90,6 +92,7 @@ export const en = {
     between: (low: string, high: string) => `${low} to ${high}`, most: (high: string) => `Up to ${high}`, least: (low: string) => `From ${low}`, none: "No limit",
   },
   home: {
+    more: "More information", map: home => `${home} and the buildings around it`,
     back: (n: number) => `Back to ${homes(n)}`, all: "All homes", save: "Save", saved: "Saved", publisher: "Open the publisher’s page", unpriced: "Price not stated",
     plan: (home: string, time: string) => `${home} and the buildings around it at ${time}`, season: "Season", days: ["21 Dec", "21 Mar", "21 Jun"], time: "Time of day",
     /** `side` comes with its article, "the south and west side". */

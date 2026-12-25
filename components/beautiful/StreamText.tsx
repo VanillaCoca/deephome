@@ -18,11 +18,14 @@ export function StreamText({
   tickMs = 9,
   blurTail = 6,
   caret = true,
+  more = false,
   className,
   onProgress,
   onDone,
 }: {
   text: string;
+  /** the text is still being written: what is shown stays, the rest follows, and it is not done yet */
+  more?: boolean;
   /** characters revealed per tick — higher is faster */
   charsPerTick?: number;
   /** interval between reveals, ms */
@@ -38,25 +41,30 @@ export function StreamText({
   onDone?: () => void;
 }) {
   const [count, setCount] = useState(0);
+  const shownRef = useRef({ text: "", count: 0 });
   const onProgressRef = useRef(onProgress);
   const onDoneRef = useRef(onDone);
   onProgressRef.current = onProgress;
   onDoneRef.current = onDone;
 
   useEffect(() => {
-    setCount(0);
-    let i = 0;
+    // A text that only grew goes on where it was. Another one starts from the beginning.
+    const before = shownRef.current;
+    let i = text.startsWith(before.text) ? before.count : 0;
+    shownRef.current = { text, count: i };
+    setCount(i);
     const id = setInterval(() => {
       i = Math.min(i + charsPerTick, text.length);
+      shownRef.current.count = i;
       setCount(i);
       onProgressRef.current?.();
       if (i >= text.length) {
         clearInterval(id);
-        onDoneRef.current?.();
+        if (!more) onDoneRef.current?.();
       }
     }, tickMs);
     return () => clearInterval(id);
-  }, [text, charsPerTick, tickMs]);
+  }, [text, more, charsPerTick, tickMs]);
 
   const streaming = count < text.length;
   const shown = text.slice(0, count);

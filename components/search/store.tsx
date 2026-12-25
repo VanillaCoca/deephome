@@ -7,17 +7,18 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLang, useText } from "@/components/preferences/Language";
 import { apply, compare, decide, marketName, read, speak, startBrief } from "@/src/engine";
-import { statesIncome } from "@/src/engine/fair";
+import { isUnfair, statesIncome } from "@/src/engine/fair";
 import type { Lang } from "@/src/i18n";
-import type { Brief, Change, ChatEvent, Decision, Home, Market, Plans, Reply, Travel, Version } from "@/src/engine/types";
+import type { Advice, Brief, Change, ChatEvent, Decision, Home, Market, Plans, Profile, Reply, Topic, Travel, Version } from "@/src/engine/types";
 
 export interface Loaded { market: Market; homes: Home[]; byId: Map<string, Home> }
 export type Turn =
   | { id: string; kind: "said"; text: string }
   | { id: string; kind: "result"; version: string }
   /** `draft` is the state its offers belong to. `same` says that the change was taken in without another list. */
-  | { id: string; kind: "reply"; draft: number; reply: Reply; steps: string[]; same?: boolean; live?: boolean };
-export type Phase = "resting" | "reading" | "answering";
+  | { id: string; kind: "reply"; draft: number; reply: Reply; steps: string[]; same?: boolean; live?: boolean; /** What the adviser put under its words. Its homes are of `market`. */ advice?: Advice; market?: string };
+/** `telling` is an answer that is still arriving, `answering` one that is whole and still being written out on the page. */
+export type Phase = "resting" | "reading" | "telling" | "answering";
 /** `shown` is when it was first put on the stage. `hand` keeps the names of moved controls, so that several moves are one result. */
 export type Result = Version & { shown?: number; hand?: Record<string, string> };
 interface Draft { brief: Brief; from?: string; at: number }
@@ -75,7 +76,9 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   const [open, setOpen] = useState(false);
   /** A place whose homes are still on their way. */
   const [moving, setMoving] = useState<string | null>(null);
-  const busy = useRef(0), drafts = useRef(0), moves = useRef(0);
+  /** What somebody told about themself. It belongs to this conversation and is gone with it. */
+  const [profile, setProfile] = useState<Profile>({});
+  const busy = useRef(0), drafts = useRef(0), moves = useRef(0), asking = useRef<AbortController | null>(null);
   /** What had the focus before a home was opened over the page. */
   const opener = useRef<HTMLElement | null>(null);
   /** Where the field stood when the first sentence left it, so that the capsule grows out of that place. */
@@ -168,56 +171,85 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   /** A control beside the conversation. It moves the draft, never the stage. */
   const adjust = useCallback((changes: Change[], label: string, hand: string) => { if (brief && draftPlace) advance(apply(brief, changes), draftPlace, changes, label, { hand }); }, [advance, brief, draftPlace]);
 
-  /** A sentence, or an offer taken from a reply. The engine answers at once; the model, when there is one, may refine what it did not understand. */
+  /** The search as it is now, for an answer that took a while. */
+  const now = useRef({ advance, brief, version, draft, homeId });
+  useEffect(() => { now.current = { advance, brief, version, draft, homeId }; });
+  /** Sends a sentence to the adviser and hands on what comes back. Nothing means that the engine's own answer stands. */
+  const ask = useCallback(async (body: object, on: { step: (text: string) => void; text: (told: string) => void }) => {
+    asking.current?.abort(); const stop = asking.current = new AbortController(), changes: Change[] = []; let told = "", advice: Advice | undefined, by: "model" | "engine" | undefined, first = true;
+    try {
+      const answer = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal }), reader = answer.ok && answer.body ? answer.body.pipeThrough(new TextDecoderStream()).getReader() : undefined; let rest = "";
+      for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
+        rest += part.value; const lines = rest.split("\n"); rest = lines.pop()!;
+        for (const event of lines.filter(Boolean).map(l => JSON.parse(l) as ChatEvent)) switch (event.type) {
+          case "step": on.step(event.text); break;
+          case "changes": if (first) first = false; else changes.push(...event.changes); break; // the engine's own reading comes first, and this page has done that already
+          case "text": told += event.delta; on.text(told); break;
+          case "advice": advice = event; break;
+          case "done": by = event.by;
+        }
+      }
+    } catch { /* what arrived so far counts */ }
+    return told && by !== "engine" ? { told, changes, advice } : undefined;
+  }, []);
+
+  /** A sentence, or an offer taken from a reply. The engine reads it at once. The adviser, when there is one, answers it. */
   const say = useCallback(async (text: string, taken?: Change[]) => {
     const said = text.trim(); if (!said) return;
-    const run = ++busy.current; setPhase("reading"); setDoing(t.capsule.reading); const started = performance.now();
+    const run = ++busy.current, gone = () => run !== busy.current; asking.current?.abort(); setPhase("reading"); setDoing(t.capsule.reading); const started = performance.now();
     // The homes may still be on their way. The field says so, and keeps the sentence when they do not come.
-    const data = draftPlace ?? await bring(marketId).catch(() => undefined); if (run !== busy.current) return; if (!data) { setPhase("resting"); return; }
+    const data = draftPlace ?? await bring(marketId).catch(() => undefined); if (gone()) return; if (!data) { setPhase("resting"); return; }
     const about = homeId ? data.byId.get(homeId) : undefined, base = brief ?? startBrief(data.market);
-    setTurns(all => [...all, { id: ids(), kind: "said", text: said }]);
+    setTurns(all => [...all.map(turn => turn.kind === "reply" && turn.live ? { ...turn, live: false } : turn), { id: ids(), kind: "said", text: said }]);
     const heard = taken ? { changes: taken, steps: [], leftover: [], lang } : read(said, { brief: base, market: data.market, markets, about, homes: data.homes, lang, last: turns.findLast(turn => turn.kind === "said")?.text });
-    let { changes } = heard, steps: string[] = heard.steps, reply: string | undefined;
-    // A sentence with an income in it stays in the browser.
-    if (model && heard.leftover.length && !statesIncome(said)) {
-      try {
-        const answer = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: said, lang, brief: { ...base, income: undefined }, about: about?.id, history: turns.flatMap(turn => turn.kind === "reply" ? [{ role: "assistant", text: turn.reply.text }] : turn.kind === "said" && !statesIncome(turn.text) ? [{ role: "user", text: turn.text }] : []).slice(-6) }) });
-        let told = "", rest = "", sent = false; const reader = answer.ok && answer.body ? answer.body.pipeThrough(new TextDecoderStream()).getReader() : undefined;
-        for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
-          rest += part.value; const lines = rest.split("\n"); rest = lines.pop()!;
-          for (const event of lines.filter(Boolean).map(l => JSON.parse(l) as ChatEvent)) {
-            if (run !== busy.current) return;
-            if (event.type === "step") { setDoing(event.text); steps = [...steps, event.text]; } else if (event.type === "changes") { changes = sent ? [...changes, ...event.changes] : event.changes; sent = true; } // the engine first, then what the model adds
-            else if (event.type === "text") told += event.delta;
-          }
-        }
-        if (told) reply = told;
-      } catch { /* the engine's own answer stands */ }
-    }
-    if (run !== busy.current) return;
-    const after = apply(base, changes), there = after.market === data.market.id ? data : await bring(after.market).catch(() => undefined); if (run !== busy.current) return;
+    const plain = apply(base, heard.changes), there = plain.market === data.market.id ? data : await bring(plain.market).catch(() => undefined); if (gone()) return;
+    const id = ids(), tell = (turn: Partial<Extract<Turn, { kind: "reply" }>>) => setTurns(all => all.some(old => old.id === id) ? all.map(old => old.id === id ? { ...old, ...turn } as Turn : old) : [...all, { id, kind: "reply", draft: drafts.current, reply: { text: "", offers: [] }, steps: [], live: true, ...turn }]);
     if (!there) {
-      if (version) setTurns(all => [...all, { id: ids(), kind: "reply", draft: draft?.at ?? drafts.current, reply: { text: t.start.failed(marketName(markets.find(m => m.id === after.market)!, lang)), offers: [] }, steps: [], live: true }]);
-      else setMarketId(after.market); // the start page tries it once more and says so
+      if (version) tell({ draft: draft?.at ?? drafts.current, reply: { text: t.start.failed(marketName(markets.find(m => m.id === plain.market)!, lang)), offers: [] } });
+      else setMarketId(plain.market); // the start page tries it once more and says so
       setPhase(version ? "answering" : "resting"); return;
     }
-    const own = speak({ said: taken ? "" : said, lang: heard.lang, changes, before: brief ? deciding(brief, data, heard.lang) : undefined, after: deciding(after, there, heard.lang), market: there.market, homes: there.homes, leftover: heard.leftover, about });
-    // The first sentence has nothing behind it to protect, so its homes appear at once.
-    let made: Result | undefined, at = draft?.at ?? drafts.current;
-    if (!version) { at = ++drafts.current; const first: Result = { id: ids(), at: Date.now(), said, brief: after, changes, summary: summaryOf(deciding(after, there), said) }; stage(first); setTurns(all => [...all, { id: ids(), kind: "result", version: first.id }]); }
-    // The capsule says what was done, step by step, and then answers.
-    for (const step of steps.slice(-3)) { setDoing(step); await new Promise(done => setTimeout(done, 280)); if (run !== busy.current) return; }
-    await new Promise(done => setTimeout(done, Math.max(0, 520 - (performance.now() - started))));
-    if (run !== busy.current) return;
-    if (version && changes.length) ({ made, at } = { made: undefined, ...advance(after, there, changes, said, { said }) });
-    const same = Boolean(version && changes.length && !made && deciding(after, there).ranked.length);
-    setTurns(all => [...all.map(turn => turn.kind === "reply" ? { ...turn, live: false } : turn), { id: ids(), kind: "reply", draft: at, reply: { text: reply ?? own.text, offers: own.offers }, steps, same, live: true }, ...(made ? [{ id: ids(), kind: "result" as const, version: made.id }] : [])]);
+    // The first sentence has nothing behind it to protect, so its homes appear at once. When it held no condition, the conversation is what matters and opens.
+    const first: Result | undefined = version ? undefined : { id: ids(), at: Date.now(), said, brief: plain, changes: heard.changes, summary: summaryOf(deciding(plain, there), said) };
+    if (first) { drafts.current++; stage(first); setTurns(all => [...all, { id: ids(), kind: "result", version: first.id }]); if (!heard.changes.length) setOpen(true); }
+
+    // A sentence with an income in it stays in the browser, and so does a wish nobody should act on.
+    let arrived = false; if (model && !taken) setDoing(t.talk.thinking);
+    const answer = model && !taken && !statesIncome(said) && !isUnfair(said) ? await ask({
+      text: said, lang, brief: { ...base, income: undefined }, about: about?.id, profile,
+      history: turns.flatMap(turn => turn.kind === "reply" ? [{ role: "assistant", text: turn.reply.text }] : turn.kind === "said" && !statesIncome(turn.text) ? [{ role: "user", text: turn.text }] : []).slice(-12),
+    }, { step: text => { if (!gone()) setDoing(text); }, text: told => { if (!gone()) { arrived = true; tell({ reply: { text: told, offers: [] }, market: there.market.id }); setPhase("telling"); } } }) : undefined;
+    if (gone()) return;
+    const changes = answer ? [...heard.changes, ...answer.changes] : heard.changes, latest = now.current;
+    if (!answer && !arrived) {
+      // The capsule says what was done, step by step, and then answers.
+      for (const step of heard.steps.slice(-3)) { setDoing(step); await new Promise(done => setTimeout(done, 280)); if (gone()) return; }
+      await new Promise(done => setTimeout(done, Math.max(0, 520 - (performance.now() - started)))); if (gone()) return;
+    }
+    let made: Result | undefined, at = drafts.current;
+    if (first) {
+      // What the adviser understood goes into the same first result, unless somebody has moved on from it.
+      if (answer?.changes.length) {
+        const after = apply(plain, answer.changes);
+        if (latest.version?.id === first.id && !latest.draft) { setVersions(all => all.map(v => v.id === first.id ? { ...v, brief: after, changes, summary: summaryOf(deciding(after, there), said) } : v)); address({ ...first, brief: after }, latest.homeId, true); }
+        else if (latest.brief) ({ made, at } = { made: undefined, ...latest.advance(apply(latest.brief, answer.changes), there, answer.changes, said, { said }) });
+      }
+    } else if (changes.length) ({ made, at } = { made: undefined, ...latest.advance(apply(latest.brief ?? base, changes), there, changes, said, { said }) });
+    else at = latest.draft?.at ?? drafts.current;
+    const after = apply(latest.brief && !first ? latest.brief : base, changes), same = Boolean(!first && changes.length && !made && deciding(after, there).ranked.length);
+    if (answer) { if (answer.advice) setProfile(known => ({ ...known, ...answer.advice!.profile })); tell({ draft: at, reply: { text: answer.told, offers: [] }, advice: answer.advice, market: there.market.id }); }
+    else {
+      const own = speak({ said: taken ? "" : said, lang: heard.lang, changes, before: brief ? deciding(brief, data, heard.lang) : undefined, after: deciding(plain, there, heard.lang), market: there.market, homes: there.homes, leftover: heard.leftover, about });
+      tell({ draft: at, reply: own, steps: heard.steps, same });
+    }
+    if (made) { const version = made.id; setTurns(all => [...all, { id: ids(), kind: "result", version }]); }
     setPhase("answering");
-  }, [advance, brief, deciding, draft, draftPlace, homeId, lang, marketId, markets, model, bring, stage, t, turns, version]);
+  }, [address, ask, brief, bring, deciding, draft, draftPlace, homeId, lang, marketId, markets, model, profile, stage, t, turns, version]);
+  const forget = useCallback((topic: Topic) => setProfile(({ [topic]: _, ...rest }) => rest), []);
   const setMarket = useCallback((id: string) => { setMarketId(id); remember(id); }, []);
 
   const openHome = useCallback((id: string | null) => { const on = document.activeElement as HTMLElement | null; if (id && !on?.closest("[data-home]")) opener.current = on; setHomeId(id); pointer.set(id); address(version, id); }, [address, pointer, version]);
-  const restart = useCallback(() => { busy.current++; origin.current = null; setVersions([]); setCurrent(null); setDraft(null); setTurns([]); setPhase("resting"); setArrived(""); setHomeId(null); setOpen(false); history.pushState({}, "", "/"); }, []);
+  const restart = useCallback(() => { busy.current++; origin.current = null; asking.current?.abort(); setProfile({}); setVersions([]); setCurrent(null); setDraft(null); setTurns([]); setPhase("resting"); setArrived(""); setHomeId(null); setOpen(false); history.pushState({}, "", "/"); }, []);
 
   // The browser's back button moves between searches. An address from somewhere else opens as a new one.
   useEffect(() => {
@@ -245,7 +277,7 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   // Three values instead of one: talking, opening the capsule and pointing at a home must not draw every home again.
   const market = place?.market ?? markets.find(m => m.id === marketId)!, home = homeId ? place?.byId.get(homeId) : undefined;
   const homes = useMemo(() => ({ markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, opener, pointer }), [markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
-  const talk = { versions, latest, turns, phase, doing, arrived, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin };
+  const talk = { versions, latest, turns, phase, doing, arrived, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin, profile, forget };
   const panel = useMemo(() => ({ open, setOpen }), [open]);
   return { homes, talk, panel };
 }
