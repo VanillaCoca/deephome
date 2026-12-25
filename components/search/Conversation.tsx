@@ -8,14 +8,14 @@ import { Button } from "@/components/base/buttons/button";
 import { useText } from "@/components/preferences/Language";
 import { money } from "@/src/engine";
 import { cx } from "@/utils/cx";
-import { PlanOf } from "./Stage";
+import { PlanOf, long } from "./Stage";
 import { usePanel, usePlans, useSearch, useTalk, type Result, type Turn } from "./store";
 
 /** The offers under a reply. Each is a ready change, so pressing one never has to be understood again. */
 export function Offers({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   const { say, draft, phase } = useTalk();
   if (!turn.reply.offers.length || turn.draft !== draft || phase === "reading") return null;
-  return <div className="mt-3 flex flex-wrap gap-2">{turn.reply.offers.map(offer => <Button key={offer.label} variant="secondary" size="small" className="condense rounded-full" onClick={() => void say(offer.label, offer.changes)}>{offer.label}</Button>)}</div>;
+  return <div className="mt-3 flex flex-wrap gap-2">{turn.reply.offers.map(offer => <Button key={offer.label} variant="secondary" size="small" className={cx("condense min-h-8", long)} onClick={() => void say(offer.label, offer.changes)}>{offer.label}</Button>)}</div>;
 }
 /** What the engine did for this answer, folded away. */
 function Steps({ steps }: { steps: string[] }) {

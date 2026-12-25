@@ -1,19 +1,20 @@
 "use client";
 import { memo, useEffect, useMemo, useState, type Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { RiAddLine, RiBuildingLine, RiHeart3Fill, RiHeart3Line, RiSubtractLine } from "@remixicon/react";
+import { RiAddLine, RiArrowDownSLine, RiBuildingLine, RiHeart3Fill, RiHeart3Line, RiSubtractLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { Plan } from "@/components/plan/Plan";
 import { Sides } from "@/components/plan/Sides";
 import { useText } from "@/components/preferences/Language";
-import { againstLabel, dayLabel, homeFacts, money, regionName } from "@/src/engine";
+import { againstLabel, dayLabel, homeFacts, marketName, money, regionName } from "@/src/engine";
 import { windows } from "@/src/engine/advise";
-import type { Home, Pick, Plans, Ranked } from "@/src/engine/types";
+import type { FilterCost, Home, Pick, Plans, Ranked } from "@/src/engine/types";
 import { numbers } from "@/src/i18n";
 import type { Messages } from "@/src/messages";
 import { rich } from "@/src/messages/rich";
 import { direction } from "@/src/sun";
+import { checkedLabel } from "@/components/pages/facts";
 import { cx } from "@/utils/cx";
 import { useIsPointed, usePlans, useSearch } from "./store";
 import { Eligible } from "./Eligible";
@@ -21,21 +22,31 @@ import { TradeOff } from "./TradeOff";
 
 const spring = { type: "spring", stiffness: 420, damping: 38 } as const;
 const PAGE = 20;
+/** A button whose label may need two lines on a phone. */
+export const long = "h-auto min-h-9 max-w-full rounded-[18px] whitespace-normal text-start [&>span]:shrink";
 export interface Keeping { favorites: Set<string>; ready: boolean; toggle: (id: string) => void }
 
 export const Stage = memo(function Stage({ keep }: { keep: Keeping }) {
-  const { decision, place, difference, change, market, version } = useSearch(), plans = usePlans(market.id), t = useText(), [more, setMore] = useState(PAGE);
-  useEffect(() => setMore(PAGE), [version?.id]);
-  const picked = useMemo(() => new Set(decision?.picks.map(p => p.id)), [decision]);
+  const { decision, place, difference, change, market, markets, moving, left, failed, version } = useSearch(), plans = usePlans(market.id), t = useText(), [more, setMore] = useState(PAGE), [opened, setOpened] = useState<Set<string>>(new Set());
+  useEffect(() => { setMore(PAGE); setOpened(new Set()); }, [version?.id]);
+  // A new building lists many homes that differ only in their floor. They take one row until somebody wants to see them all.
+  const [rest, alike] = useMemo(() => {
+    const picked = new Set(decision?.picks.map(p => p.id)), rest = (decision?.ranked ?? []).filter(r => !picked.has(r.id)), groups = new Map<string, Ranked[]>();
+    for (const r of rest) { const h = place?.byId.get(r.id), key = h ? [h.at?.join() ?? h.title, h.rooms, Math.round(h.size ?? 0), h.access.only].join("|") : r.id; groups.set(key, [...groups.get(key) ?? [], r]); }
+    return [rest, [...groups.values()]];
+  }, [decision, place]);
   if (!decision || !place) return <Waiting label={t.stage.loading}/>;
-  const { picks, ranked, nearly, swaps, prices, funnel } = decision, rest = ranked.filter(r => !picked.has(r.id)), fresh = new Set(difference?.arrived);
+  const { picks, ranked, nearly, swaps, prices, funnel } = decision, fresh = new Set(difference?.arrived);
+  const cityOf = (id: string) => marketName(markets.find(m => m.id === id)!, t.lang);
+  const without = (f: FilterCost) => (f.kind === "scope" ? t.rules.include : t.rules.without)(f.label);
   const best = picks[0] && place.byId.get(picks[0].id), region = regionName(place.market, t.lang);
-  return <main id="main" className="mx-auto max-w-[1180px] px-4 pt-6 pb-48 sm:px-6 sm:pt-10">
+  return <main id="main" aria-busy={Boolean(moving)} className={cx("mx-auto max-w-[1180px] px-4 pt-6 pb-48 transition-opacity duration-150 sm:px-6 sm:pt-10", moving && "opacity-50")}>
+    {failed && <p role="alert" className="mb-4 text-body-regular text-text-error-primary">{t.start.failed(cityOf(failed))}</p>}
     <section aria-labelledby="decision">
-      <p role="status" className="text-body-regular text-text-secondary">{difference?.line || t.stage.count(ranked.length, funnel[0]?.left ?? place.homes.length, region)}</p>
+      <p role="status" className="text-body-regular text-text-secondary">{difference?.line || t.stage.count(ranked.length, funnel[0]?.left ?? place.homes.length, region)}{left && <span className="mt-1 block">{t.stage.moved(cityOf(left))}</span>}</p>
       <h1 id="decision" className="mt-2 max-w-[24ch] text-[clamp(1.875rem,4.4vw,3rem)] leading-[1.08] font-medium tracking-[-.035em] text-balance text-text-primary">{best ? headline(t, picks, best, decision.brief.budget && money(decision.brief.budget.amount, place.market)) : t.stage.none}</h1>
       <Eligible/>
-      {!picks.length && <div className="mt-6 flex flex-wrap gap-2">{decision.closest?.map(c => <Button key={c.label} className="rounded-full" onClick={() => change(c.changes, c.label)}>{t.stage.offer(c.label, c.homes)}</Button>)}{[...decision.filters].filter(f => f.rulesOut > 0 && f.drop.length).sort((a, b) => b.rulesOut - a.rulesOut).slice(0, 3).map(f => <Button key={f.id} variant="secondary" className="rounded-full" onClick={() => change(f.drop, t.rules.without(f.label))}>{t.stage.offer(t.rules.without(f.label), f.rulesOut)}</Button>)}</div>}
+      {!picks.length && <div className="mt-6 flex flex-wrap gap-2">{decision.closest?.map(c => <Button key={c.label} className={long} onClick={() => change(c.changes, c.label)}>{t.stage.offer(c.label, c.homes)}</Button>)}{[...decision.filters].filter(f => f.rulesOut > 0 && f.drop.length).sort((a, b) => b.rulesOut - a.rulesOut).slice(0, 3).map(f => <Button key={f.id} variant="secondary" className={long} onClick={() => change(f.drop, without(f))}>{t.stage.offer(without(f), f.rulesOut)}</Button>)}</div>}
       {picks.length > 0 && <div className={cx("mt-6 grid gap-4 sm:mt-8", picks.length === 2 && "md:grid-cols-2", picks.length > 2 && "md:grid-cols-3")}>
         <AnimatePresence mode="popLayout" initial={false}>{picks.map(pick => <PickCard key={pick.id} pick={pick} ranked={(ranked.find(r => r.id === pick.id) ?? nearly.find(r => r.id === pick.id))} home={place.byId.get(pick.id)!} plans={plans} keep={keep} across={picks.length} drawn={picks.every(p => place.byId.get(p.id)?.plan)} fresh={fresh.has(pick.id)}/>)}</AnimatePresence>
       </div>}
@@ -51,8 +62,9 @@ export const Stage = memo(function Stage({ keep }: { keep: Keeping }) {
 
     {rest.length > 0 && <section aria-labelledby="rest" className="mt-14">
       <h2 id="rest" className="text-title-2-medium text-text-primary">{t.stage.rest(rest.length)}</h2>
-      <ul className="mt-3 -mx-3"><AnimatePresence mode="popLayout" initial={false}>{rest.slice(0, more).map((r, i) => <Row key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} fresh={fresh.has(r.id)} delay={i}/>)}</AnimatePresence></ul>
-      {rest.length > more && <Button variant="secondary" className="mt-4 rounded-full" onClick={() => setMore(n => n + PAGE)}>{t.stage.showMore(Math.min(PAGE, rest.length - more))}</Button>}
+      <ul className="mt-3 -mx-3"><AnimatePresence mode="popLayout" initial={false}>{alike.slice(0, more).flatMap((group, i) => { const open = opened.has(group[0].id); return (open ? group : group.slice(0, 1)).map((r, j) => <Row key={r.id} ranked={r} home={place.byId.get(r.id)!} plans={plans} keep={keep} fresh={fresh.has(r.id)} delay={j || i}
+        alike={j === 0 && group.length > 1 ? { count: group.length - 1, from: Math.min(...group.slice(1).map(r => r.cost.total)), open, toggle: () => setOpened(all => { const next = new Set(all); if (!next.delete(r.id)) next.add(r.id); return next; }) } : undefined}/>); })}</AnimatePresence></ul>
+      {alike.length > more && <Button variant="secondary" className="mt-4 rounded-full" onClick={() => setMore(n => n + PAGE)}>{t.stage.showMore(alike.slice(more, more + PAGE).reduce((n, group) => n + group.length, 0))}</Button>}
     </section>}
 
     {nearly.length > 0 && <section aria-labelledby="nearly" className="mt-14">
@@ -86,7 +98,7 @@ function SunnySide({ plans }: { plans?: Plans }) {
 const headline = ({ stage }: Messages, picks: Pick[], best: Home, budget?: string) => picks.length > 1 && budget ? stage.ways(picks.length, budget) : stage.most(best.title, budget);
 export function Credits() {
   const { market } = useSearch(), t = useText(), link = "underline underline-offset-2 hover:text-text-secondary";
-  return <p className="mt-16 max-w-[76ch] text-caption-1-regular text-text-tertiary">{rich(t.stage.credits(market.source.name, new Date(market.checkedAt).toLocaleString(numbers[t.lang], { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: market.timeZone })), { a: inside => <a className={link} href={market.source.url} rel="noreferrer" target="_blank">{inside}</a>, b: inside => <a className={link} href="/sources">{inside}</a> })}</p>;
+  return <p className="mt-16 max-w-[76ch] text-caption-1-regular text-text-tertiary">{rich(t.stage.credits(market.source.name, checkedLabel(market, t.lang)), { a: inside => <a className={link} href={market.source.url} rel="noreferrer" target="_blank">{inside}</a>, b: inside => <a className={link} href="/sources">{inside}</a> })}</p>;
 }
 
 function Fresh() { return <span className="shrink-0 rounded-full bg-text-primary px-2 py-0.5 text-caption-2-medium text-background-primary-default">{useText().stage.isNew}</span>; }
@@ -123,20 +135,21 @@ function PickCard({ ref, pick, ranked, home, plans, keep, across, drawn, fresh }
   </motion.article>;
 }
 
-function Row({ ref, ranked, home, plans, keep, fresh, misses, delay = 0 }: { ref?: Ref<HTMLLIElement>; ranked: Ranked; home: Home; plans?: Plans; keep: Keeping; fresh?: boolean; misses?: string; delay?: number }) {
+function Row({ ref, ranked, home, plans, keep, fresh, misses, delay = 0, alike }: { ref?: Ref<HTMLLIElement>; ranked: Ranked; home: Home; plans?: Plans; keep: Keeping; fresh?: boolean; misses?: string; delay?: number; alike?: { count: number; from: number; open: boolean; toggle: () => void } }) {
   const { openHome, place, pointer } = useSearch(), pointed = useIsPointed(home.id), market = place!.market, t = useText();
   const facts = homeFacts(home, market, t.lang), told = ranked.reasons.filter(r => r.basis !== "unknown" && !facts.includes(r.fact)).slice(0, 2);
   return <motion.li ref={ref} layout="position" transition={spring} initial={{ opacity: 0, scale: .98 }} animate={{ opacity: 1, scale: 1, transition: { ...spring, delay: Math.min(delay, 6) * .04 } }} exit={{ opacity: 0, transition: { duration: .12 } }} onPointerEnter={() => pointer.set(home.id)} onPointerLeave={() => pointer.set(null)}
     className={cx("group relative grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-2xl p-3 transition-colors duration-150 hover:bg-background-secondary-default sm:grid-cols-[72px_minmax(0,15rem)_minmax(0,1fr)_auto_36px] sm:gap-x-6", pointed && "bg-background-secondary-default")}>
-    <div className="row-span-2 size-18 overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default sm:row-span-1">{home.plan ? <PlanOf home={home} plans={plans} view={110}/> : <span className="grid size-full place-items-center"><RiBuildingLine aria-hidden className="size-5 text-foreground-icon-quaternary"/></span>}</div>
+    <div className="row-span-2 size-18 self-start overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default sm:row-span-1 sm:self-center">{home.plan ? <PlanOf home={home} plans={plans} view={110}/> : <span className="grid size-full place-items-center"><RiBuildingLine aria-hidden className="size-5 text-foreground-icon-quaternary"/></span>}</div>
     <div className="min-w-0">
       <h3 className="flex items-center gap-2 text-body-medium text-text-primary"><button type="button" onClick={() => openHome(home.id)} className="min-w-0 cursor-pointer truncate text-start outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-border-focus-ring">{home.title}</button>{fresh && <Fresh/>}</h3>
       <p className="truncate text-body-regular text-text-secondary">{home.area}</p>
       <p className="truncate text-caption-1-regular text-text-tertiary">{t.list(facts)}</p>
     </div>
-    <div className="order-last col-span-2 col-start-2 min-w-0 text-body-regular text-text-secondary sm:order-none sm:col-span-1 sm:col-start-auto">{misses ? <p className="text-pretty text-text-primary">{misses}</p> : told.map(r => <p key={r.aim} className="truncate">{r.fact}</p>)}</div>
-    <p className="text-end tabular-nums"><span className="block text-body-medium text-text-primary">{money(ranked.cost.total, market)}</span><span className="text-caption-1-regular text-text-tertiary">{t.stage.fit(ranked.fit)}</span></p>
-    <Keep home={home} keep={keep} className="hidden border-transparent bg-transparent shadow-none sm:relative sm:z-10 sm:inline-flex"/>
+    <div className="order-last col-span-2 col-start-2 min-w-0 text-body-regular text-text-secondary sm:order-none sm:col-span-1 sm:col-start-auto">{misses ? <p className="text-pretty text-text-primary">{misses}</p> : told.map(r => <p key={r.aim} className="truncate">{r.fact}</p>)}
+      {alike && <button type="button" aria-expanded={alike.open} onClick={alike.toggle} className="relative z-10 mt-1 flex cursor-pointer items-center gap-1 rounded-md text-start text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{alike.open ? t.stage.fewer : t.stage.alike(alike.count, money(alike.from, market))}<RiArrowDownSLine aria-hidden className={cx("size-4 shrink-0 text-foreground-icon-tertiary transition-transform duration-150", alike.open && "rotate-180")}/></button>}</div>
+    <p className="self-start text-end tabular-nums max-sm:col-start-3 max-sm:row-start-1 sm:self-center"><span className="block text-body-medium text-text-primary">{money(ranked.cost.total, market)}</span><span className="text-caption-1-regular text-text-tertiary">{t.stage.fit(ranked.fit)}</span></p>
+    <Keep home={home} keep={keep} className="relative z-10 border-transparent bg-transparent shadow-none max-sm:col-start-3 max-sm:row-start-1 max-sm:-me-1.5 max-sm:-mb-2 max-sm:self-end max-sm:justify-self-end"/>
   </motion.li>;
 }
 

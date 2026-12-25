@@ -35,7 +35,7 @@ export function Start() {
       {failed && <p role="alert" className="mt-4 text-center text-body-regular text-text-error-primary">{t.start.failed(name)}</p>}
     </section>
     <section aria-label={t.start.homesIn(name)} className="mx-auto w-full max-w-[1180px] px-4 pb-6 sm:px-6">
-      {(streets.length > 2 || !plans) && <div className="grid h-44 grid-cols-3 gap-2 overflow-hidden sm:grid-cols-6" style={{ WebkitMaskImage: "linear-gradient(#000 55%, transparent)", maskImage: "linear-gradient(#000 55%, transparent)" }}>
+      {(streets.length > 2 || !plans) && <div className="grid grid-cols-3 gap-2 overflow-hidden max-sm:[&>*:nth-child(n+4)]:hidden sm:h-44 sm:grid-cols-6" style={{ WebkitMaskImage: "linear-gradient(#000 55%, transparent)", maskImage: "linear-gradient(#000 55%, transparent)" }}>
         {streets.map((home, i) => <div key={home.id} className="condense aspect-square overflow-hidden rounded-2xl border border-separator-border" style={{ animationDelay: `${i * 40}ms` }}><Plan plan={plans![home.plan!]}/></div>)}
       </div>}
       <p className="mt-3 text-center text-caption-1-regular text-text-tertiary">{t.start.source(market.homes, t.within(name, countryOf(market, t.lang)), market.source.name)}</p>

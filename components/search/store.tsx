@@ -39,6 +39,9 @@ export function decodeBrief(text: string): Brief | undefined {
   } catch { return undefined; }
 }
 
+/** The place somebody picks is where the next visit starts. */
+const remember = (market: string) => { document.cookie = `place=${market}; path=/; max-age=31536000; samesite=lax`; };
+
 const LOOKED_AT = 12;
 /** Whether somebody would see another list: other homes, another order at the top, or another count. */
 function differs(a: Decision | undefined, b: Decision) {
@@ -70,7 +73,11 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   const [homeId, setHomeId] = useState<string | null>(null);
   const [pointer] = useState(makePointer);
   const [open, setOpen] = useState(false);
-  const busy = useRef(0), drafts = useRef(0);
+  /** A place whose homes are still on their way. */
+  const [moving, setMoving] = useState<string | null>(null);
+  const busy = useRef(0), drafts = useRef(0), moves = useRef(0);
+  /** What had the focus before a home was opened over the page. */
+  const opener = useRef<HTMLElement | null>(null);
   /** Where the field stood when the first sentence left it, so that the capsule grows out of that place. */
   const origin = useRef<DOMRect | null>(null);
 
@@ -90,6 +97,13 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
   /** What the last step changed, for the line above the list and the marks on new homes. */
   const before = useMemo(() => { const parent = version?.parent && versions.find(v => v.id === version.parent); return parent && place && parent.brief.market === version.brief.market ? deciding(parent.brief, place) : undefined; }, [version, versions, place, deciding]);
   const difference = useMemo(() => before && decision ? compare(before, decision, lang) : undefined, [before, decision, lang]);
+  /** The place somebody came from, when what they had set there could not come along. */
+  const left = useMemo(() => {
+    const from = version?.parent ? versions.find(v => v.id === version.parent)?.brief : undefined;
+    if (!from || !version || from.market === version.brief.market) return undefined;
+    const { budget, goTo, income } = version.brief, places = (brief: Brief) => brief.musts.filter(m => m.key === "area" || m.key === "commute").length;
+    return from.budget && !budget || from.goTo && !goTo || from.income && !income || places(from) && !places(version.brief) ? from.market : undefined;
+  }, [version, versions]);
   const latest = versions.findLast(v => v.shown);
   /** What the conversation and the conditions are about: the draft, or the search on the stage when nothing was changed. */
   const brief = draft?.brief ?? version?.brief, draftPlace = brief && loaded[brief.market];
@@ -118,7 +132,11 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
 
   /** A control on the stage itself: the budget line, a better lever, the place in the header. It answers where it stands. */
   const change = useCallback(async (changes: Change[], label: string, together?: string) => {
-    const target = changes.findLast(c => c.do === "market")?.market ?? version?.brief.market ?? marketId, data = await bring(target); drafts.current++;
+    const target = changes.findLast(c => c.do === "market")?.market ?? version?.brief.market ?? marketId, elsewhere = target !== version?.brief.market, run = ++moves.current;
+    if (elsewhere) setMoving(target);
+    const data = await bring(target).catch(() => undefined); if (run !== moves.current) return;
+    setMoving(null); setFailed(data ? null : target); if (!data) return; // the search stays where it is, and the page says why
+    if (elsewhere) remember(target); drafts.current++;
     const next = apply(version?.brief ?? startBrief(data.market), changes), summary = summaryOf(deciding(next, data), label);
     // Small moves of one control in a row are one search.
     if (together && version?.hand?.[together] && version === latest && Date.now() - version.at < 4000) { stage({ ...version, at: Date.now(), brief: next, changes, summary, hand: { [together]: label } }, true); return; }
@@ -196,10 +214,9 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
     setTurns(all => [...all.map(turn => turn.kind === "reply" ? { ...turn, live: false } : turn), { id: ids(), kind: "reply", draft: at, reply: { text: reply ?? own.text, offers: own.offers }, steps, same, live: true }, ...(made ? [{ id: ids(), kind: "result" as const, version: made.id }] : [])]);
     setPhase("answering");
   }, [advance, brief, deciding, draft, draftPlace, homeId, lang, marketId, markets, model, bring, stage, t, turns, version]);
-  /** The place somebody picks is where the next visit starts. */
-  const setMarket = useCallback((id: string) => { setMarketId(id); document.cookie = `place=${id}; path=/; max-age=31536000; samesite=lax`; }, []);
+  const setMarket = useCallback((id: string) => { setMarketId(id); remember(id); }, []);
 
-  const openHome = useCallback((id: string | null) => { setHomeId(id); pointer.set(id); address(version, id); }, [address, pointer, version]);
+  const openHome = useCallback((id: string | null) => { const on = document.activeElement as HTMLElement | null; if (id && !on?.closest("[data-home]")) opener.current = on; setHomeId(id); pointer.set(id); address(version, id); }, [address, pointer, version]);
   const restart = useCallback(() => { busy.current++; origin.current = null; setVersions([]); setCurrent(null); setDraft(null); setTurns([]); setPhase("resting"); setArrived(""); setHomeId(null); setOpen(false); history.pushState({}, "", "/"); }, []);
 
   // The browser's back button moves between searches. An address from somewhere else opens as a new one.
@@ -227,7 +244,7 @@ function useSearchState({ markets, model, start, words }: { markets: Market[]; m
 
   // Three values instead of one: talking, opening the capsule and pointing at a home must not draw every home again.
   const market = place?.market ?? markets.find(m => m.id === marketId)!, home = homeId ? place?.byId.get(homeId) : undefined;
-  const homes = useMemo(() => ({ markets, market, place, failed, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer }), [markets, market, place, failed, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
+  const homes = useMemo(() => ({ markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, opener, pointer }), [markets, market, place, failed, moving, left, setMarket, version, decision, difference, change, restart, home, homeId, openHome, pointer]);
   const talk = { versions, latest, turns, phase, doing, arrived, say, show, settle, draft: draft?.at ?? drafts.current, brief, drafted, draftPlace, pending, adjust, origin };
   const panel = useMemo(() => ({ open, setOpen }), [open]);
   return { homes, talk, panel };

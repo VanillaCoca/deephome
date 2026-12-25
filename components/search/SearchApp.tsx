@@ -19,8 +19,10 @@ function Screens({ openAt }: { openAt?: string }) {
   const keep = useMemo(() => ({ favorites, ready, toggle: (id: string) => void toggle(id) }), [favorites, ready, toggle]);
   return <>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-120 focus:rounded-full focus:bg-text-primary focus:px-4 focus:py-2 focus:text-background-primary-default">{t.skip}</a>
-    <Header signedIn={signedIn}/>
-    {version ? <Stage key="stage" keep={keep}/> : (homeId ?? openAt) ? null : <Start/>}
+    <div inert={Boolean(home)}>
+      <Header signedIn={signedIn}/>
+      {version ? <Stage key="stage" keep={keep}/> : (homeId ?? openAt) ? null : <Start/>}
+    </div>
     {home && <HomeView key={home.id} home={home} keep={keep}/>}
     <Capsule/><Arrival/>
   </>;

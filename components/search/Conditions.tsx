@@ -33,7 +33,7 @@ export function Conditions() {
         <span className="min-w-0 flex-1"><span className="block text-body-medium text-text-primary">{f.label}</span>{cost(f) && <span className="block text-caption-1-regular text-text-secondary tabular-nums">{cost(f)}</span>}</span>
         {aim && <button type="button" aria-label={t.rules.level(f.label, t.rules.levels[level], t.rules.levels[next])} onClick={() => adjust([{ do: "aim", aim: { ...aim, weight: weights[next] } }], t.rules.weighs(knowledge[aim.id].name[t.lang], t.rules.levels[next]), "weight:" + aim.id)}
           className="flex h-8 min-w-[88px] gap-2 cursor-pointer items-center justify-between rounded-full border border-border-button-default px-3 text-caption-1-medium text-text-secondary outline-none transition-colors duration-150 hover:bg-background-secondary-default hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">{t.rules.levels[level]}<Meter signal={level + 1}/></button>}
-        {f.drop.length > 0 && <Button variant="ghost" size="small" iconOnly leadingIcon={RiCloseLine} aria-label={kind === "scope" ? t.rules.include(f.label) : t.rules.remove(f.label)} className="rounded-full bg-transparent" onClick={() => adjust(f.drop, t.rules.without(f.label), f.id)}/>}
+        {f.drop.length > 0 && <Button variant="ghost" size="small" iconOnly leadingIcon={RiCloseLine} aria-label={kind === "scope" ? t.rules.include(f.label) : t.rules.remove(f.label)} className="rounded-full bg-transparent" onClick={() => adjust(f.drop, (kind === "scope" ? t.rules.include : t.rules.without)(f.label), f.id)}/>}
       </li>; })}</ul>
     </section>; })}
   </div>;

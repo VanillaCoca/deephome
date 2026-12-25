@@ -24,12 +24,18 @@ export function Corner({ signedIn, path }: { signedIn?: boolean; path?: string }
 }
 
 export function Header({ signedIn }: { signedIn?: boolean }) {
-  const { version, market, markets, setMarket, change, restart } = useSearch(), { lang } = useText();
+  const { version, market, markets, moving, change, restart } = useSearch(), { lang } = useText();
+  const goTo = (id: string) => {
+    if (id === market.id) return;
+    // Money that is worth the same there comes along. In another currency the amount would mean something else.
+    const next = markets.find(m => m.id === id)!, budget = next.currency === market.currency ? version?.brief.budget : undefined;
+    void change([{ do: "market", market: id }, ...(budget ? [{ do: "budget" as const, ...budget }] : [])], marketName(next, lang));
+  };
   // Opaque: under a see-through bar the black drawings turn into grey smudges.
   return <header className={cx("sticky top-0 z-50", version && "bg-background-full")}>
     <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-2 px-4 sm:px-6">
       <Brand onClick={restart} short={Boolean(version)}/>
-      <div className="min-w-0 sm:ms-2">{version && <PlacePicker quiet market={market} markets={markets} onPick={id => { setMarket(id); if (id !== market.id) void change([{ do: "market", market: id }], marketName(markets.find(m => m.id === id)!, lang)); }}/>}</div>
+      <div className="min-w-0 sm:ms-2">{version && <PlacePicker quiet market={markets.find(m => m.id === moving) ?? market} markets={markets} onPick={goTo}/>}</div>
       <Corner signedIn={signedIn}/>
     </div>
   </header>;

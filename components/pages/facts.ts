@@ -1,6 +1,6 @@
 import { decide, marketName, money, startBrief } from "@/src/engine";
 import type { Home, Market } from "@/src/engine/types";
-import { countryOf, type Lang } from "@/src/i18n";
+import { countryOf, numbers, type Lang } from "@/src/i18n";
 import { messages } from "@/src/messages";
 
 export const placeName = (market: Market, lang: Lang) => messages[lang].within(marketName(market, lang), countryOf(market, lang));
@@ -18,5 +18,11 @@ export function sunOf(home: Home, lang: Lang) {
   const hours = home.place.sun?.sides.map(side => side.march); if (!hours?.length) return;
   const [low, high] = [Math.min(...hours), Math.max(...hours)].map(h => String(Math.round(h * 10) / 10));
   return messages[lang].saved.hours(low, low === high ? undefined : high);
+}
+/** When the publisher was last asked. Some sources only tell the day, and then no hour is made up. */
+export function checkedLabel({ checkedAt, timeZone }: Pick<Market, "checkedAt" | "timeZone">, lang: Lang) {
+  const day = /^(\d{4}-\d\d-\d\d)(T00:00:00(\.000)?Z)?$/.exec(checkedAt)?.[1];
+  return day ? new Date(day + "T12:00:00Z").toLocaleDateString(numbers[lang], { day: "numeric", month: "long", timeZone: "UTC" })
+    : new Date(checkedAt).toLocaleString(numbers[lang], { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone });
 }
 export const isClosed = (home: Home) => home.expiresAt != null && Date.parse(home.expiresAt) < Date.now();

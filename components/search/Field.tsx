@@ -29,13 +29,14 @@ export function Field({ value, onChange, onSubmit, market, markets, placeholder,
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault(); if (value.trim() && !busy) onSubmit();
   }
+  // The field takes its size from the box around it. A phone rule for form fields would otherwise shrink the text but not its copy.
   const type = large ? "text-title-2-regular sm:text-title-1-regular" : "text-headline-regular";
   return <form onSubmit={event => { event.preventDefault(); if (value.trim() && !busy) onSubmit(); }} onClick={event => { if (!(event.target as Element).closest("button")) field.current?.focus(); }}
     className={cx("flex cursor-text gap-2", large ? "flex-col gap-3 p-3 ps-5 pt-5" : "items-end p-2 ps-5")}>
     <div className={cx("relative min-w-0 flex-1 text-text-primary", type, large ? "min-h-16" : "my-1.5")}>
       <div aria-hidden className="break-words whitespace-pre-wrap text-transparent">{value ? copy : placeholder}{"\u200b"}</div>
       <textarea ref={field} aria-label={label} name="q" rows={1} maxLength={LIMIT} autoFocus={autoFocus} autoComplete="off" enterKeyHint="send" placeholder={placeholder} value={value} onChange={event => onChange(event.target.value)} onKeyDown={key}
-        className={cx("absolute inset-0 size-full resize-none overflow-hidden bg-transparent p-0 break-words whitespace-pre-wrap outline-none placeholder:text-text-placeholder", type)}/>
+        className={cx("absolute inset-0 size-full resize-none overflow-hidden bg-transparent p-0 break-words whitespace-pre-wrap outline-none placeholder:text-text-placeholder", type, "text-[length:inherit]!")}/>
     </div>
     <div className={cx("flex items-center gap-2", large && "justify-between ps-0")}>
       {start}

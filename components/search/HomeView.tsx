@@ -28,18 +28,18 @@ const around = ["transit", "grocery", "park", "water", "school", "gym"] as const
 
 /** One home over the stage. The large plan is alive: the hour and the season move real shadows between real buildings. */
 export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
-  const { decision, version, place, openHome } = useSearch(), text = useText(), t = text.home, { lang } = text, market = place!.market, plans = usePlans(market.id), plan = home.plan ? plans?.[home.plan] : undefined;
+  const { decision, version, place, openHome, opener } = useSearch(), text = useText(), t = text.home, { lang } = text, market = place!.market, plans = usePlans(market.id), plan = home.plan ? plans?.[home.plan] : undefined;
   const [season, setSeason] = useState<typeof seasons[number][0]>("spring"), [minutes, setMinutes] = useState(10 * 60), shell = useRef<HTMLDivElement>(null);
   const ranked: Ranked | undefined = useMemo(() => decision?.ranked.find(r => r.id === home.id) ?? decision?.nearly.find(r => r.id === home.id) ?? decide({ ...startBrief(market), tenure: home.tenure, belongsTo: home.access.only }, [home], market, undefined, lang).ranked[0], [decision, home, market, lang]);
   const best = decision?.picks[0] && decision.picks[0].id !== home.id ? { home: place!.byId.get(decision.picks[0].id)!, ranked: decision.ranked.find(r => r.id === decision.picks[0].id)! } : undefined;
   const [, month, date] = seasons.find(s => s[0] === season)!, when = useMemo(() => clock(month, date, minutes, market.timeZone), [month, date, minutes, market]);
   const sun = useMemo(() => plan ? sunAt(plan.at, when) : undefined, [plan, when]), lit = useMemo(() => plan && sun ? litSides(plan, home.floor ?? 1, sun).map(s => s.azimuth) : [], [plan, sun, home]);
   const on = keep.favorites.has(home.id), total = ranked?.cost.total ?? home.price, note = total ? againstLabel(ranked?.against, total, market, lang) : undefined;
-  useEffect(() => { const back = document.activeElement as HTMLElement | null, page = document.documentElement; shell.current?.focus(); page.style.overflow = "hidden"; const close = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as HTMLElement).closest("textarea")) openHome(null); }; addEventListener("keydown", close); return () => { page.style.overflow = ""; removeEventListener("keydown", close); back?.focus(); }; }, [openHome]);
+  useEffect(() => { const page = document.documentElement; shell.current?.focus(); page.style.overflow = "hidden"; const close = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as HTMLElement).closest("textarea")) openHome(null); }; addEventListener("keydown", close); return () => { page.style.overflow = ""; removeEventListener("keydown", close); opener.current?.focus(); }; }, [openHome, opener]);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`, sides = home.place.sun?.sides ?? [], most = Math.max(1, ...sides.map(s => s.june));
   const unknown = ranked?.reasons.filter(r => r.ask) ?? [];
 
-  return <motion.div ref={shell} tabIndex={-1} role="dialog" aria-modal="true" data-home="" aria-label={home.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24, ease: [.22, 1, .36, 1] }} className="fixed inset-0 z-60 overflow-y-auto overscroll-contain bg-background-full outline-none">
+  return <motion.div ref={shell} tabIndex={-1} role="dialog" data-home="" aria-label={home.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24, ease: [.22, 1, .36, 1] }} className="fixed inset-0 z-60 overflow-y-auto overscroll-contain bg-background-full outline-none">
     <div className="sticky top-0 z-10 bg-background-full"><div className="mx-auto flex h-16 max-w-[1180px] items-center gap-2 px-4 sm:px-6">
       <Button variant="ghost" leadingIcon={RiArrowLeftLine} className="rounded-full bg-transparent text-text-primary" onClick={() => openHome(null)}>{version ? t.back(decision!.ranked.length) : t.all}</Button>
       <Button variant="secondary" leadingIcon={on ? RiHeart3Fill : RiHeart3Line} aria-pressed={on} disabled={!keep.ready} className="ms-auto rounded-full" onClick={() => keep.toggle(home.id)}>{on ? t.saved : t.save}</Button>
