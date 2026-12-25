@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { startBrief, type ChatEvent, type Home, type Market } from "../src/engine";
 import { sentences } from "../src/web/adviser";
 import { framesOf, piecesOf, type Block, type Piece } from "../src/web/bedrock";
-import { briefFrom, changesFrom, ledger, numbersIn, saidSo, sound } from "../src/web/checks";
+import { briefFrom, changesFrom, doubtsSchool, ledger, numbersIn, otherSchools, saidSo, sound, theirSchool } from "../src/web/checks";
 import { allowed, converse, type Chat, type Deps } from "../src/web/engineModel";
 
 const market: Market = {
@@ -221,4 +221,26 @@ test("what a new budget brings is told against the old one, and a lift means no 
   await run("up to 9 500 kr", d, { brief: { ...startBrief(market), budget: { amount: 8200, said: "8200" }, goTo: market.places[0] } });
   const facts = calls[0].messages.at(-1).content; assert.match(facts, /<what_that_did>\{"homesThatFitBefore":1,"homesThatFitNow":2,"budgetBefore":"8.200.kr","budgetNow":"9.500.kr","shortestWayBefore":"40 min to KTH","shortestWayNow":"20 min to KTH"/);
   assert.match(facts, /"stairs":"a lift goes up to it/); assert.match(facts, /"stairs":"3 flights of stairs inside the building, and the listing does not say/);
+});
+test("nobody says that all homes are in one area after seeing four of them", () => {
+  const spread = homes.map((h, i) => ({ ...h, area: ["Fisksätra", "Alby", "Vega"][i % 3] })) as Home[], says = (text: string, areasInAll = 3) => { const book = ledger(spread, "fr"); book.note({ areasInAll, homesByArea: ["Fisksätra", "Alby", "Vega"].map(area => ({ area, howMany: 2 })), homes: [{ id: "h0", name: "Street 0", area: "Fisksätra" }] }); return book.reader()(text); };
+  for (const text of ["Avec zéro année de file, les logements disponibles sont surtout à Fisksätra.", "Tous les logements disponibles sans file sont à Fisksätra.", "不用排队的房子都在 Fisksätra。", "Most homes without a queue are in Alby.", "Todas las viviendas sin espera están en Vega."]) { assert.ok(!says(text), text); assert.ok(says(text, 1), text); }
+  for (const text of ["Street 0 est à Fisksätra.", "Fisksätra a surtout une gare tout près.", "Les trois logements sont tous à Fisksätra."]) assert.ok(says(text), text);
+});
+test("a waiting time that is told is not called unpublished", () => {
+  const queue = [{ ...homes[0], access: { kind: "queue", only: [], quick: true, queueYears: [7, 13] } }, { ...homes[1], access: { kind: "queue", only: [] } }] as unknown as Home[];
+  const says = (text: string) => { const book = ledger(queue, "zh-Hans"); book.note({ homes: [{ id: "h0", name: "Street 0", given: "7 到 13 年" }, { id: "h1", name: "Street 1" }] }); return book.reader()(text); };
+  for (const text of ["Street 0 类似的房子排了 7 到 13 年，等待时间没有公布，是个风险。", "Street 0 有电梯，但等待时间未公布。", "Le temps d’attente de Street 0 n’est pas publié.", "El tiempo de espera de Street 0 no está publicado."]) assert.ok(!says(text), text);
+  for (const text of ["Street 1 的等待时间没有公布，是个风险。", "Street 0 几乎不用等，类似的房子排了 7 到 13 年。", "Street 0 几乎不用等，Street 1 的等待时间没有公布。"]) assert.ok(says(text), text);
+});
+test("where their child goes to school is settled once they said it", async () => {
+  const school = (name: string, at: [number, number], i: number) => ({ ...homes[i], at, place: { school: { name, metres: 210 } } }), town = [school("Viktor Rydbergs Skola", [59.29, 18.25], 0), school("KTH Skola", [59.351, 18.071], 1)] as unknown as Home[], place = market.places[0];
+  assert.equal(theirSchool("Ma fille va à l’école à KTH. 11 000 par mois.", place), place); assert.equal(theirSchool("我女儿在 KTH 上学", place), place);
+  for (const own of ["Je travaille à KTH. Ma fille va à l’école.", "Is there a school near KTH?", "Ma fille va à l’école à Vega."]) assert.equal(theirSchool(own, place), undefined, own); assert.equal(theirSchool("L’école est à KTH.", undefined), undefined);
+  const others = otherSchools(town, place); assert.deepEqual(others, ["Viktor Rydbergs Skola"]);
+  for (const text of ["Votre fille va-t-elle déjà à Viktor Rydbergs Skola, ou son école est-elle vraiment à KTH ?", "La vraie question est de savoir si l’école de votre fille est bien Viktor Rydbergs Skola, ou un établissement à KTH même."]) assert.equal(doubtsSchool(text, place, others), "again", text);
+  assert.equal(doubtsSchool("Oui : Street 0 est à 210 mètres de Viktor Rydbergs Skola.", place, others), "wrong");
+  for (const text of ["Non, Viktor Rydbergs Skola est une autre école, celle de votre fille est à KTH.", "Combien de temps de trajet jusqu’à KTH serait acceptable ?", "Oui, avec 12 000 kr il y a plus de choix."]) assert.equal(doubtsSchool(text, place, others), undefined, text);
+  const calls: any[] = [], r = await run("Et Street 0 ?", deps(fake([{ say: "Street 0 est calme. Votre fille va-t-elle à Viktor Rydbergs Skola ?", use: [["show", { answers: ["Oui", "Non"], homes: [{ id: "h0", why: "" }], learned: { daily: "École à KTH ou Viktor Rydbergs Skola", reason: "Séparation" } }]] }], calls), { load: async () => ({ market, homes: town }) }), { lang: "fr", brief: { ...startBrief(market), goTo: place }, history: [{ role: "user", text: "Ma fille va à l’école à KTH." }, { role: "assistant", text: "Bien." }] });
+  assert.equal(r.text.trim(), "Street 0 est calme."); assert.equal(calls.length, 1); assert.deepEqual(r.advice!.answers, []); assert.deepEqual(r.advice!.profile, { reason: "Séparation" }); assert.match(calls[0].messages.at(-1).content, /<their_school>in KTH\. They said so themselves/);
 });

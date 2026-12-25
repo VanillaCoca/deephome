@@ -1,5 +1,6 @@
 /** Everything that comes from outside is checked here: a brief from a browser, changes and words from the model. Nothing is trusted and what does not hold is left out. */
 import { knowledge, startBrief } from "../engine";
+import { metresBetween } from "../engine/knowledge";
 import { numbersInWords } from "../engine/language";
 import { numberOf } from "../engine/numbers";
 import type { Access, AimId, Brief, Change, Feature, Home, LatLon, Market, Must, Place } from "../engine/types";
@@ -156,6 +157,26 @@ const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|\bcheap(
 /** A comparison of prices without a number in it cannot be checked, so it is only fine with both figures next to it. */
 export const comparesBlindly = (text: string) => compared.test(text) && sums(text).length < 2;
 const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
+/** "The waiting time is not published" is wrong for a home whose publisher says that it asks for little or none, or what similar ones took. */
+const noWaitTold = /(?:等待|等候|排[队隊]|[轮輪]候)[^，。；,;]{0,10}(?:[没沒]有?|未)(?:公布|公[开開]|[说說]明|注明|[写寫])|(?:[没沒]有?|未)(?:公布|公[开開]|[说說]明)[^，。；,;]{0,8}(?:等待|等候|排[队隊]|[轮輪]候)|\bwait(?:ing)?\b[^.,;]{0,30}\b(?:not|n[’']t|un)\s?(?:been )?(?:published|stated|given|known)|\bnot (?:say|publish|state)[^.,;]{0,30}\bwait|attente[^.,;]{0,30}\b(?:pas|non) (?:été )?(?:publi|communiqu|indiqu|précis|connu)|espera[^.,;]{0,30}\bno (?:est[áa] |se ha |se |figura)?(?:public|indic|sabe|conoc)|\bno (?:se )?(?:publica|indica|dice)[^.,;]{0,30}espera/iu;
+const littleWait = /几乎不用等|幾乎不用等|几乎不需要等|幾乎不需要等|little or no wait|peu ou pas d[’']attente|poca o ninguna espera/i;
+/** "All of them are in one area": it sees four homes of many, so this only holds when the facts say that there is one area. */
+const everywhere = /\b(?:tou(?:te)?s|surtout|principalement|essentiellement|la plupart|all|mostly|mainly|most (?:of|homes|flats|places)|every|todos|todas|sobre todo|la mayor[ií]a|principalmente)\b|都在|全在|全都|全部|大多|大部分|主要在|基本(?:都|上)|集中在/i, homesWord = /logements?|appartements?|\b(?:ils|elles) sont|\b(?:homes|flats|apartments|options|they|them)\b|viviendas|pisos|est[áa]n|[房套]|[选選][择擇]|[它牠][们們]/i, theseFew = /\b(?:all|the) (?:two|three)\b|\bles (?:deux|trois)\b|\bl[ao]s (?:dos|tres)\b|[这這]?[两兩三][套间間]/i;
+
+const schooling = /schools?\b|kindergarten|daycare|[ée]coles?\b|coll[èe]ge|lyc[ée]e|maternelle|cr[èe]che|escuela|colegio|instituto|guarder[ií]a|skola\b|koulu|学校|學校|[小中上放]学|[小中上放]學|幼[儿兒]园|幼[儿兒]園/iu, asking = /[?？]["”’」』»)）]*\s*$/;
+/** The place of the school somebody told us about: where they go, when one of their sentences names it together with a school. A question tells nothing. */
+export const theirSchool = (own: string, goTo?: Place) => goTo && (own.match(/[^.。!！?？\n]+[.。!！?？\n]?/g) ?? []).some(s => !asking.test(s) && schooling.test(s) && [goTo.name, ...(goTo.also ?? [])].some(name => plain(s).includes(plain(name)))) ? goTo : undefined;
+/** The schools next to homes that are too far from that place to be the same one. */
+export function otherSchools(homes: Home[], place: Place) {
+  const near = new Set<string>(), far = new Set<string>(); for (const { at, place: around } of homes) if (at && around?.school) (metresBetween(at, place.at) < 2000 ? near : far).add(around.school.name);
+  return [...far].filter(name => !near.has(name));
+}
+/** Whether a sentence asks once more which school it is ("again"), or takes one next to a home for theirs ("wrong"). */
+export function doubtsSchool(text: string, place: Place, others: string[]): "again" | "wrong" | undefined {
+  const low = plain(text), named = others.some(name => low.includes(plain(name))), there = low.includes(plain(place.name));
+  if (asking.test(text) ? schooling.test(text) && (named || there) : (named || schooling.test(text) && there) && /savoir si|vérifier si|whether|saber si|是否|[还還]是/i.test(text)) return "again";
+  return named && /^[\s"“«¿¡]*(?:yes|oui|sí|是的|[对對没沒][错錯]?[，,。]|就是)/i.test(text) ? "wrong" : undefined;
+}
 /**
  * Keeps what was given apart by home, so that a queue, a price or a street of one home is never told about another one.
  * `note` takes everything the model gets. `holds` checks a sentence against the home it is about: the one it names, or
@@ -163,7 +184,7 @@ const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLo
  */
 export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined) {
   const names = new Map(homes.map(h => [h.id, plain(h.title)])), titles = [...new Set(names.values())], about = new Map<string, string>();
-  let common = "", all = "", person = ""; const counts = new Set<number>(), seen = new Set<string>(), draws = homes.some(h => h.access.kind === "lottery");
+  let common = "", all = "", person = "", oneArea = false; const areas = [...Map.groupBy(homes.flatMap(h => [...new Set([h.area, h.city])]).filter(Boolean), plain)].filter(([, all]) => all.length < homes.length / 2).map(([name]) => name), counts = new Set<number>(), seen = new Set<string>(), draws = homes.some(h => h.access.kind === "lottery");
   const count = (value: unknown): void => { if (typeof value === "number") counts.add(value); else if (value && typeof value === "object") Object.values(value).forEach(count); };
   const add = (title: string, text: string) => about.set(title, `${about.get(title) ?? ""}\n${text}`);
   /** The homes a text names, in full or by the street alone when that street is among those the model got. */
@@ -173,7 +194,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
   };
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) { seen.add((value as { id: string }).id); add(title, JSON.stringify(value)); } else for (const [key, inside] of Object.entries(value)) { if (countKeys.test(key)) count(inside); walk(inside); } }
+    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) { seen.add((value as { id: string }).id); add(title, JSON.stringify(value)); } else for (const [key, inside] of Object.entries(value)) { if (countKeys.test(key)) count(inside); if (key === "areasInAll") oneArea = inside === 1; walk(inside); } }
     else if (typeof value === "string") { let last: string[] = []; for (const part of value.split(/(?<=[。！？!?\n])|(?<=[.])\s/)) { const here = named(part); if (here.length) last = here; if (last.length) for (const title of last) add(title, part); else common += `\n${part}`; } }
     else if (value != null) common += `\n${value}`;
   };
@@ -196,6 +217,8 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
         const them = who.length && !several ? homes.filter(h => who.includes(names.get(h.id)!)) : [], day = closing.test(text) ? dayWords.findLast(([word]) => word.test(text))?.[1] : undefined;
         if (comparesBlindly(text) || !draws && draw.test(text) && !noDraw.test(text)) return false;
         const part = partOf.exec(text)?.[1].toLowerCase(); if (part && !counts.has(small[part] ?? Number(part)) || only.test(text) && !counts.has(1)) return false;
+        if (everywhere.test(text) && homesWord.test(text) && !theseFew.test(text) && !oneArea && areas.some(area => plain(text).includes(area))) return false;
+        if (noWaitTold.test(text) && (them.length ? them.every(h => h.access.quick || h.access.queueYears) : here.length < 2 && littleWait.test(text))) return false;
         if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
         if (here.length) last = here; return true;
       };
