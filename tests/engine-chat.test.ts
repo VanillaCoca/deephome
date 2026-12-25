@@ -208,3 +208,11 @@ test("what a limit hides is shown to the adviser", async () => {
   const calls: any[] = []; await run("feng shui", deps(fake([calm], calls)), { brief: { ...startBrief(market), musts: [{ key: "size", min: 44, said: "44 m²" }] } });
   assert.match(calls[0].messages.at(-1).content, /"rulesOut":4.*"forInstance":\[\{"id":"h/s);
 });
+test("nobody speaks of a draw where homes go by queue", () => {
+  const says = (text: string, some = homes) => { const book = ledger(some, "fr"); book.note({ homes: [{ id: "h0", name: "Street 0" }] }); return book.reader()(text); };
+  assert.ok(!says("Ils sont attribués par tirage parmi tous les candidats.")); assert.ok(says("Ce n’est pas un tirage, c’est une file d’attente.")); assert.ok(!says("It goes by lottery.")); assert.ok(says("Il est attribué par tirage au sort.", [{ ...homes[0], access: { kind: "lottery", only: [] } }] as unknown as Home[]));
+});
+test("a rent within the budget is told as such, also when a transit pass takes the month over it", async () => {
+  const town = { ...market, living: { transitPass: { amount: 900, source: "" } } }, calls: any[] = []; await run("under 8 200 kr", deps(fake([calm], calls), { markets: async () => [town], load: async () => ({ market: town, homes: homes.map(h => ({ ...h, at: [59.42, 18.06] })) as unknown as Home[] }) }));
+  const facts = calls[0].messages.at(-1).content; assert.match(facts, /"rentFitsButNotWithTransitPass":\{"howMany":1.*"rent":"8.000.kr".*"budget":"the rent is within their 8.200.kr, only our estimate/s); assert.match(facts, /our estimate, bought separately/);
+});

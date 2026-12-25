@@ -230,3 +230,25 @@ test("whether a place is cheaper or quieter is no wish to live only there", () =
   assert.equal(ask("is Stockholm cheaper?").brief.market, "newyork"); assert.equal(ask("想找两居，两千，布鲁克林安静吗？").brief.budget?.amount, 2000); assert.equal(ask("is this one too expensive?").brief.budget?.amount, 2500);
   const quiet: Change[] = [{ do: "aim", aim: { id: "quiet", weight: 1, said: "安靜" } }]; for (const text of ["哪一間晚上睡得著？", "哪一间晚上睡得着？", "which one is quiet at night?", "lequel est calme la nuit ?", "¿cuál es tranquilo por la noche?"]) assert.deepEqual(hear(text, quiet).changes, [], text);
 });
+test("giving up an area lifts the limit, and is no refusal", () => {
+  const limit = (names: string[]): Change[] => [{ do: "must", must: { key: "area", names, said: names.join() } }];
+  const free = ["好，那就放開 Bromma", "不要限定 Bromma 了", "不一定要 Bromma", "不一定非要在 Bromma", "放弃 Bromma", "放棄 Bromma", "Bromma 就算了", "不限 Bromma", "Bromma 以外也可以", "give up on Bromma", "it doesn’t have to be Bromma", "it need not be Bromma", "let go of Bromma", "not necessarily Bromma", "forget Bromma", "don’t limit it to Bromma", "Bromma is not a must", "Tant pis pour Bromma", "pas forcément Bromma", "pas forcément à Bromma", "je renonce à Bromma", "oubliez Bromma", "no tiene que ser Bromma", "olvida Bromma", "renuncio a Bromma", "no necesariamente en Bromma"];
+  for (const text of free) {
+    const had = hear(text, limit(["Bromma"])), none = hear(text); assert.deepEqual([had.areas, had.not], [[], []], text); assert.deepEqual(none.changes, [], text);
+    assert.deepEqual(hear(text, limit(["Bromma", "Solna"])).areas, ["Solna"], text);
+  }
+  for (const text of ["好，那就放開 Bromma，13,000 以內有哪些？", "give up on Bromma, what is there under 13 000?", "tant pis pour Bromma, 13 000 maximum", "olvida Bromma, hasta 13.000"]) { const { areas, brief } = hear(text, limit(["Bromma"])); assert.deepEqual([areas, brief.budget?.amount], [[], 13000], text); }
+  assert.deepEqual(hear("give up on Bromma, show me Solna", limit(["Bromma"])).areas, ["Solna"]); assert.deepEqual(hear("quiero descartar Bromma").not, ["Bromma"]);
+  for (const text of ["I will not give up Bromma", "I don’t want to give up on Bromma", "je ne veux pas renoncer à Bromma", "no quiero renunciar a Bromma", "不想放弃 Bromma", "不想放棄 Bromma", "it has to be Bromma", "只限 Bromma"]) { const { areas, not } = hear(text, limit(["Bromma"])); assert.deepEqual([areas, not], [["Bromma"], []], text); }
+  for (const text of ["不要 Bromma", "not Bromma", "pas Bromma", "no quiero Bromma", "不考虑 Bromma", "anything but Bromma"]) for (const before of [limit(["Bromma"]), []]) { const { areas, not } = hear(text, before); assert.deepEqual([areas, not], [[], ["Bromma"]], text); }
+});
+test("the address of a home is no area and no budget", () => {
+  const homes = ["Solna Torg 15", "Bromma Allé 19", "Solnavägen 4", "Bromma Townhomes", "3057 Solna Avenue Apartments"].map((title, i) => ({ id: "a" + i, title, area: "Solna", city: "Solna", tenure: "rent", price: 9000, access: { kind: "open", only: [] }, includes: [], features: {}, at: null, place: {} }) as unknown as Home);
+  const at = (text: string, known: Home[] | undefined = homes) => read(text, { brief: startBrief(wide), market: wide, markets: [wide, newYork], homes: known });
+  for (const text of ["Solna Torg 15, c’est la sienne ?", "Solna Torg 15 晚上吵吗？", "Solna Torg 15 晚上吵嗎？", "I like Solna Torg 15", "me gusta Bromma Allé 19", "Bromma Allé 19 就不错", "the one on Solna Torg", "Bromma Townhomes looks nice", "what about 3057 Solna Avenue?"]) { const { changes } = at(text); assert.deepEqual(changes.filter(c => c.do !== "aim"), [], text); }
+  // Also a street that no home here is on.
+  for (const text of ["Solna Torg 99", "Bromma Boulevard 12", "Solna Road 3 looks nice", "Kista katu 5", "Solna väg 7", "Bromma Allé 19"]) assert.deepEqual(at(text, undefined).changes, [], text);
+  assert.ok(at("Solna Torg 15, c’est la sienne ?").leftover.join().includes("Solna Torg 15"));
+  for (const [text, name] of [["Solna", "Solna"], ["Solna 2 rooms", "Solna"], ["Solna 11 000 kr", "Solna"], ["Bromma, 15 min to KTH", "Bromma"], ["Bromma way too noisy? no, I want Bromma", "Bromma"], ["something in Solna like Solna Torg 15", "Solna"], ["a quiet street in Bromma", "Bromma"]] as const) assert.deepEqual(must(at(text).changes, "area")?.names, [name], text);
+  assert.equal(must(at("Solna 2 rooms").changes, "rooms")?.min, 2); assert.equal(at("Boston Road 5", undefined).changes.length, 0);
+});

@@ -144,8 +144,10 @@ const elsewhere = /另|其他|其它|第[二三][套间間]|前者|后者|後者
 const digits = String.raw`(?<![\p{L}\d])(?:\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?!\d)`, amount = new RegExp(String.raw`[$€]\s?${digits}|${digits}\s?[k万千]?\s?(?:[$€]|(?:kr|sek|cad|usd|eur|euros?|couronnes?|coronas?|kronor|dollars?|dólares)\b|克朗|欧元|歐元|加元|美元)`, "giu");
 /** The sums of money in a text. "270 sq ft" is in the facts, and "$270 less" still is not. */
 const sums = (text: string) => [...text.normalize("NFKC").matchAll(amount)].flatMap(m => numbersIn(m[0].replace(/[$€]/g, " ")));
+/** A draw is only spoken of where homes go by one, except to say that this is none. */
+const draw = /抽签|抽籤|摇号|搖號|\blotter(?:y|ies)\b|\btirages?\b|\bsorteos?\b|\bloteries?\b/i, noDraw = /(?:不是|并非|並非|不靠|没有|沒有|非)\s*(?:抽签|抽籤|摇号|搖號)|\b(?:not|no|never|pas|ni|sin)\b[^.,;]{0,24}(?:lotter|tirage|sorteo|loterie)/i;
 /** "Two of them have a second bedroom", and "the only one": counts that have to come from the facts. */
-const partOf = /(?:其中(?:只)?(?:有)?\s*|\bdont\s+|\bof (?:which|them|those),?\s+|\bde (?:las|los) que\s+)(\d+|[一二两兩三四五六七八九]|une?|deux|trois|one|two|three|una?|dos|tres)(?![\p{L}\d])(?!\s*(?:分|min|%|公|米|k))/iu, only = /唯一|\bonly (?:one|home|flat|apartment|place|option)\b|\bseule?s? (?:logement|appartement|option|choix)\b|\búnic[ao]s?\b/i;
+const partOf = /(?:其中(?:只)?(?:有)?\s*|\bdont\s+|\bof (?:which|them|those),?\s+|\bde (?:las|los) que\s+)(\d+|[一二两兩三四五六七八九]|une?|deux|trois|one|two|three|una?|dos|tres)(?![\p{L}\d])(?!\s*(?:分|min|%|公|米|k))/iu, only = /唯一|\bonly (?:one|home|flat|apartment|place|option)\b|\bseule?s? (?:logement|appartement|option|choix)\b|\b(?:le seul|la seule|the only one|el único|la única) (?:qui|that|which|que)\b|\búnic[ao]s?\b/i;
 const small: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, un: 1, une: 1, deux: 2, trois: 3, one: 1, two: 2, three: 3, una: 1, dos: 2, tres: 3 }, countKeys = /^(?:homesThatFit|homesNow|homesByRooms|homesThatAskLittleOrNoWaiting|howMany|rulesOut)$/;
 /** What a sentence says about the last day, in days from today. */
 const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|\btoday\b|aujourd[’']hui|\bhoy\b/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
@@ -161,7 +163,7 @@ const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLo
  */
 export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined) {
   const names = new Map(homes.map(h => [h.id, plain(h.title)])), titles = [...new Set(names.values())], about = new Map<string, string>();
-  let common = "", all = "", person = ""; const counts = new Set<number>();
+  let common = "", all = "", person = ""; const counts = new Set<number>(), seen = new Set<string>(), draws = homes.some(h => h.access.kind === "lottery");
   const count = (value: unknown): void => { if (typeof value === "number") counts.add(value); else if (value && typeof value === "object") Object.values(value).forEach(count); };
   const add = (title: string, text: string) => about.set(title, `${about.get(title) ?? ""}\n${text}`);
   /** The homes a text names, in full or by the street alone when that street is among those the model got. */
@@ -171,12 +173,14 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
   };
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) add(title, JSON.stringify(value)); else for (const [key, inside] of Object.entries(value)) { if (countKeys.test(key)) count(inside); walk(inside); } }
+    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) { seen.add((value as { id: string }).id); add(title, JSON.stringify(value)); } else for (const [key, inside] of Object.entries(value)) { if (countKeys.test(key)) count(inside); walk(inside); } }
     else if (typeof value === "string") { let last: string[] = []; for (const part of value.split(/(?<=[。！？!?\n])|(?<=[.])\s/)) { const here = named(part); if (here.length) last = here; if (last.length) for (const title of last) add(title, part); else common += `\n${part}`; } }
     else if (value != null) common += `\n${value}`;
   };
   return {
     note(value: unknown) { all += `\n${typeof value === "string" ? value : JSON.stringify(value)}`; walk(value); },
+    /** The homes whose facts were given. */
+    seen: seen as ReadonlySet<string>,
     /** What the person said. They may name any number, and it can be said back to them. */
     heard(text: string) { person += `\n${text}`; all += `\n${text}`; common += `\n${text}`; },
     /** A check for one answer, sentence after sentence. `home` ties it to one home from the start. */
@@ -190,7 +194,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
         const ok = several ? holds(text, all) : who.length ? holds(text, from(who)) : holds(text, common) || [...about.keys()].some(t => holds(text, from([t])));
         if (!ok || /[?？]["”’」』»)）]*\s*$/.test(text)) return ok;
         const them = who.length && !several ? homes.filter(h => who.includes(names.get(h.id)!)) : [], day = closing.test(text) ? dayWords.findLast(([word]) => word.test(text))?.[1] : undefined;
-        if (comparesBlindly(text)) return false;
+        if (comparesBlindly(text) || !draws && draw.test(text) && !noDraw.test(text)) return false;
         const part = partOf.exec(text)?.[1].toLowerCase(); if (part && !counts.has(small[part] ?? Number(part)) || only.test(text) && !counts.has(1)) return false;
         if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
         if (here.length) last = here; return true;

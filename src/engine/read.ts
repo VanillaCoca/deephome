@@ -42,7 +42,7 @@ const cityPattern = (market: Market) => namesOf(market).map(word).join("|");
 /** `home` is the name that homes there carry. "Vantaa" is a city with many homes and also another word for the station Tikkurila. */
 interface Mention { name: string; place?: Place; area: boolean; home?: string }
 /** `long` finds the names with the city in them, "Uppsala University". */
-interface Places { re: RegExp; long?: RegExp; by: Map<string, Mention> }
+interface Places { re: RegExp; long?: RegExp; /** The addresses of the homes. */ titles?: RegExp; by: Map<string, Mention> }
 /** By market and then by its homes, because one sentence asks for the names with and without them. */
 const placeCache = new WeakMap<Market, WeakMap<object, Places>>();
 /** Ordinary words that are also the name of some neighbourhood. */
@@ -60,14 +60,18 @@ function placesOf(market: Market, homes?: Home[]): Places {
     for (const name of city.includes(own) ? city : [own]) for (const key of hasChinese(name) ? [name + "大学"] : [`university of ${name}`, `${name} university`, `universite de ${name}`, `universite d ${name}`, `universidad de ${name}`]) add(key, { name: place.name, place, area: false });
   }
   const names = [...by.keys()].sort((a, b) => b.length - a.length), city = new RegExp(cityPattern(market)), long = names.filter(name => city.test(name) && name.replace(city, "").trim().length > (hasChinese(name) ? 1 : 2));
-  const places: Places = { by, re: names.length ? new RegExp(names.map(word).join("|"), "g") : /(?!)/g, ...(long.length ? { long: new RegExp(long.map(word).join("|"), "g") } : {}) };
+  // "3057 Sedgwick Avenue Apartments" is "3057 Sedgwick Avenue" too, but "Fraser Townhomes" without its second word is the area.
+  const titles = [...new Set((homes ?? []).flatMap(h => { const full = plain(h.title ?? "").replace(/\s+/g, " ").trim(), short = full.replace(/ (?:apartments|townhomes|residences)$/, ""); return [full, short].filter(name => name.length > 4 && !by.has(name) && !ordinary.has(name)); }))].sort((a, b) => b.length - a.length);
+  const places: Places = { by, ...(titles.length ? { titles: new RegExp(`(?<!\\w)(?:${titles.map(esc).join("|")})(?!\\w)`, "g") } : {}), re: names.length ? new RegExp(names.map(word).join("|"), "g") : /(?!)/g, ...(long.length ? { long: new RegExp(long.map(word).join("|"), "g") } : {}) };
   placeCache.set(market, kept.set(homes ?? market, places));
   return places;
 }
 /** Short names that are also a word somewhere, "LES" in "les fenêtres" or "SU" in "su barrio". They count only in capitals. */
 const shouted = new Set("les,su,gu,got,fit,hus,hel,des,una,ses,mon,sin,arn,lic".split(","));
 /** One private-use letter stands for each place in the sentence, so later patterns can say "a place here". */
-const FIRST = 0xe100, P = "[\\ue100-\\ue1ff]", OWN = "\ue0ff";
+const FIRST = 0xe100, P = "[\\ue100-\\ue1ff]", OWN = "\ue0ff", STREET = "\ue0fe";
+/** What follows the name of a place when it is the beginning of an address. Words with another meaning need the number. */
+const streetTail = " (?:[a-z]+ )?(?:(?:torg|vag(?:en)?|gata|gatan|alle(?:n|vag)?|grand|backe|stig(?:en)?|gard(?:e|svag)?|terrass(?:en)?|street|road|rd|avenue|ave|boulevard|blvd|lane|parkway|katu|kuja|polku)\\b(?: \\d+ ?[a-z]?\\b)?|(?:plan|st|drive|way|place|square|court|tie) \\d+ ?[a-z]?\\b)", streetNext = new RegExp(`^${streetTail}`);
 /** Letters to add, drop, change or swap to get from one word to the other. */
 function distance(a: string, b: string) {
   if (Math.abs(a.length - b.length) > 2) return 9;
@@ -131,6 +135,14 @@ const skipping = /\b(?:skip|drop|remove|ignore|forget)(?: about)? +(?:the )?$|(?
 const refusedAfter = new RegExp("^ *(?:"
   + "(?:(?:is|are|would be|was) +(?:(?:definitely|totally|absolutely|really|just|simply|both|all) +)*(?:out(?: of the question)?\\b|excluded\\b|a no\\b|no\\b|ruled out\\b|off the table\\b|not (?:an option|for (?:me|us)|ok|okay|possible|acceptable|happening)\\b|unacceptable\\b)|(?:is|are)nt (?:an option|for (?:me|us)|ok|okay|possible|acceptable)\\b|excluded\\b|,? *not? (?:an option|way|thanks)\\b|,? *(?:it )?(?:is )?no(?= *(?:$|[,.;!]))|,? *(?:i|we) (?:dont|do not) (?:want|like)(?= *(?:$|[,.;!]|and\\b|but\\b)))"
   + "|(?:区|那边|那里|这边|一带|附近)?(?:的)?(?:房子|地方)?[,，]? *(?:我们?|就|也|都|还是|真的|绝对|坚决)*(?:不(?:要(?!紧)|用考虑|行|考虑|去|想(?:去|住|要|看|考虑)?|喜欢|住|选)|除外|以外|之外|免谈|排除)(?:了|啦)?(?:去|住)?(?= *(?:$|[,，。.;；!！?？、和]|因为|但|而|也)))");
+/** "Give up on Kista" and "it does not have to be Kista" lift a limit. That is no refusal, so without a limit they change nothing. */
+const givingUp = new RegExp("(?:\\b(?:giv(?:e|ing) up(?: on)?|let(?:ting)? go of|never ?mind|forget(?: about)?(?: the)?|(?:doesnt|does not|dont|do not|no longer) (?:really )?(?:have|has|need|needs) to(?: be| stay| live)*|need(?:nt| not)(?: to)?(?: be)?|(?:not|no) (?:necessarily|forcement|necessairement|obligatoirement|necesariamente|obligatoriamente)(?: be)?|(?:not|no|dont|do not|without)(?: \\w+)? (?:limit|restrict)\\w*(?: \\w+)? (?:to|at|on)|(?:no must|must no) be|no tiene why be|no need for(?: that)?(?: (?:is|be))?|renonc\\w+(?: at| to)?|renunci\\w+(?: at| to)?|tant pis(?: for)?) +(?:(?:in|at|the|be|just|only) +)*"
+  + "|(?:放开|放弃|放宽|不强求|(?:不要?|别)(?:只|再|非得?)?(?:限定|局限|限制|拘泥|执着|坚持|限)(?:于|在)?|不一定(?:非)?(?:得|要|是|需要)?(?:住)?(?:在|是)?|不(?:用|必|需要?)(?:非得|非要|一定|局限于?|限定)?(?:住)?(?:在|是)?|没有?必要(?:非)?(?:住)?在|忘(?:了|掉)))$");
+const givenUp = /^ *(?:(?:is|was) (?:not|no) (?:a |an )?(?:must|requirement|mandatory|essential|necessary|required|important)\b|isnt (?:a |an )?(?:must|requirement|mandatory|essential|necessary|required|important)\b|,? *(?:never ?mind|tant pis)\b|(?:就|也)?(?:算了|放弃(?:吧|了)?|不强求|可以放(?:开|弃|宽))|(?:以外|之外|外)(?:的)?(?:地方|区域?)?也(?:可以|行|好|考虑|看))/;
+/** "I will not give up Kista" holds on to it. */
+const holding = /(?:\b(?:not|no|never|cannot|(?:do|does|wo|ca|would|could|did)nt)(?: \w+){0,3}|不(?:想|愿意?|会|能|要|肯|打算)?|别|舍不得) *$/;
+/** "Rule out Kista" becomes the same English in French and Spanish, and does refuse it. */
+const ruledOut = /\b(?:descart|quit|elimin|borr|sac|enlev|retir|supprim|annul)\w*|\bne (?:veux|veut|voulons) plus\b|\bya no\b/;
 /** What joins two places that one "no" is about, and what a "no" cannot cross. */
 const joined = /^ *(?:区|那边|附近)?(?:(?:, *)?(?:or|and|nor|neither|och|eller|et|y|ou|ni|no|和|或者?|跟|与|及|以及|还有|、|\/|&|\+) *)(?:也 *)?(?:(?:in|at|i|the|near|around|在|住) *)*$/, listed = /^ *, *$/;
 /** "Anywhere but Kista": this "but" does not start another clause. */
@@ -341,8 +353,10 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
 
   /* where */
   /** A place that only comes up moves nothing: my parents live there, how far is it. */
-  const comesUp = (text: string, at: number, name: string) => { const left = text.slice(Math.max(0, at - 80), at), start = Math.max(...[...".!?。！？;；"].map(c => left.lastIndexOf(c))) + 1, asked = left.slice(start) + String.fromCharCode(FIRST) + /^[^.!?。！？;；]*[?？]?/.exec(text.slice(at + name.length))![0]; return others.test(left) || atOnce.test(left) || asksWay.test(asked) || asksPlace.test(asked); };
+  const comesUp = (text: string, at: number, name: string) => { const left = text.slice(Math.max(0, at - 80), at), start = Math.max(...[...".!?。！？;；"].map(c => left.lastIndexOf(c))) + 1, asked = left.slice(start) + String.fromCharCode(FIRST) + /^[^.!?。！？;；]*[?？]?/.exec(text.slice(at + name.length))![0]; return streetNext.test(text.slice(at + name.length)) || others.test(left) || atOnce.test(left) || asksWay.test(asked) || asksPlace.test(asked); };
   const from = /(?:\b(?:from|fran|de|desde|depuis)|来自|从)\s*$/, found: Mention[] = [], letter = (mention: Mention) => { found.push(mention); return String.fromCharCode(FIRST + found.length - 1); };
+  // The address of a home is neither an area nor, with its number, an amount.
+  const { titles } = placesOf(market, homes); if (titles) take(titles, () => false);
   // "Uppsala University" is one name, so it is read before the city in it.
   for (const other of [...markets].sort((a, b) => Number(b.id === market.id) - Number(a.id === market.id))) {
     const { by, long } = placesOf(other, other.id === market.id ? homes : undefined);
@@ -362,7 +376,8 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   }
   const local = placesOf(place, place.id === market.id ? homes : undefined);
   const typed = (match: RegExpMatchArray) => source.slice(...(t.ranges(match.index!, match.index! + match[0].length)[0] ?? [0, 0]));
-  t = t.reword(local.re, match => shouted.has(match[0]) && typed(match) !== typed(match).toUpperCase() ? match[0] : letter(local.by.get(match[0])!));
+  t = t.reword(local.re, match => shouted.has(match[0]) && typed(match) !== typed(match).toUpperCase() ? match[0] : streetNext.test(t.text.slice(match.index! + match[0].length)) ? STREET : letter(local.by.get(match[0])!));
+  take(STREET + streetTail, () => false);
   const at = (sign: string) => found[sign.charCodeAt(0) - FIRST];
   const asPlace = (mention: Mention): Place | undefined => {
     if (mention.place) return mention.place;
@@ -441,6 +456,18 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   };
   // Where somebody does not work says nothing about where they want to live.
   take(new RegExp(`\\b(?:(?:i|we|she|he) )?(?:dont|do not|doesnt|does not|no longer|not|never)(?: \\w+)? (?:work|working|study|studying)(?: any ?more)? (?:in|at|near) (?:the )?(${P})(?: (?:any ?more|any longer))?|\\b(?:jobbar|arbetar|pluggar|studerar) inte(?: langre)? (?:i|pa|vid) (${P})|不(?:再)?在(${P})(?:附近)?(?:上班|工作|上学|读书|学习)(?:了)?`), m => { letGo(at((m[1] ?? m[2] ?? m[3])!)); });
+  {
+    const line = t.text, given: { at: number; from: number; end: number }[] = [];
+    for (const m of line.matchAll(new RegExp(P, "g"))) {
+      const at_ = m.index!, start = Math.max(0, at_ - 80), left = line.slice(start, at_), free = givingUp.exec(left), after = /除(?:了|去|开)?\s*$/.test(left) ? null : givenUp.exec(line.slice(at_ + 1)), last = given[given.length - 1];
+      if (free && /^(?:giv|let|renonc|renunci|放)/.test(free[0]) && holding.test(left.slice(0, free.index))) continue;
+      if (free && !(/^forget/.test(free[0]) && ruledOut.test(plain(said(t.ranges(start + free.index, at_)))))) given.push({ at: at_, from: start + free.index, end: at_ + 1 });
+      else if (after) given.push({ at: at_, from: at_, end: at_ + 1 + after[0].length });
+      else if (last && joined.test(line.slice(last.end, at_))) given.push({ at: at_, from: last.end, end: at_ + 1 });
+    }
+    for (const { at: sign } of given) letGo(at(line[sign]));
+    for (const { from, end } of given.reverse()) t = t.cut(from, end);
+  }
   t = t.reword(anywhereBut, () => "except");
   {
     const line = t.text, marks = [...line.matchAll(new RegExp(P, "g"))].map(m => ({ at: m.index!, end: m.index! + 1, from: -1, bare: false }));
