@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { startBrief, type ChatEvent, type Home, type Market } from "../src/engine";
 import { sentences } from "../src/web/adviser";
 import { framesOf, piecesOf, type Block, type Piece } from "../src/web/bedrock";
-import { briefFrom, changesFrom, doubtsSchool, ledger, numbersIn, otherSchools, saidSo, sound, theirSchool } from "../src/web/checks";
+import { asksYears, briefFrom, changesFrom, comparesBlindly, doubtsSchool, ledger, numbersIn, otherSchools, saidSo, showsMachine, sound, theirSchool } from "../src/web/checks";
 import { allowed, converse, type Chat, type Deps } from "../src/web/engineModel";
 
 const market: Market = {
@@ -256,4 +256,17 @@ test("somebody who asks about one home gets its card, and its last day in days f
   const town = homes.map((h, i) => i === 4 ? { ...h, access: { kind: "queue", only: [], applyBy: "2026-12-24" } } : h) as unknown as Home[], calls: any[] = [];
   const r = await run("How is Street 4?", deps(fake([{ say: calm, use: [["show", { homes: [{ id: "h5", why: "" }] }]] }], calls), { load: async () => ({ market, homes: town }) }));
   assert.deepEqual(r.advice!.homes.map(h => h.id), ["h4", "h5"]); assert.match(calls[0].messages.at(-1).content, /"lastDayToApply":"in 2 days, on 2026-12-24, and not today"/);
+});
+test("an address is no word that was not understood, and nobody hears about the machine", async () => {
+  const calls: any[] = []; await run("Street 4 怎么样？", deps(fake(["Street 4 离大路远。"], calls)), { lang: "zh-Hans" }); const facts = calls[0].messages.at(-1).content;
+  assert.match(facts, /<not_placed_yet>\[\]</); assert.match(facts, /<home_they_ask_about>\{"id":"h4"/);
+  for (const text of ["Street 4 目前还没有对应到具体房源，系统无法显示它的卡片。", "The system cannot show it.", "Le système ne le trouve pas."]) assert.ok(showsMachine(text), text); for (const text of ["暖气系统是新的。", "The heating system is new."]) assert.ok(!showsMachine(text), text);
+});
+test("years in the queue are not asked for twice", async () => {
+  for (const text of ["Avez-vous déjà des années de file d’attente, ou repartez-vous de zéro ?", "你们排队多少年了？", "How long have you been in the queue?", "¿Cuántos años llevas en la lista de espera?"]) assert.ok(asksYears(text), text); for (const text of ["Vous vivrez seule avec elle ?", "你们几个人住？", "Il faut 2 à 8 ans de file."]) assert.ok(!asksYears(text), text);
+  const years = { key: "queue", years: 0, said: "zéro année" }, say = "Street 0 est calme. Avez-vous des années de file d’attente ?"; assert.equal((await run("feng shui", deps(fake([say])), { lang: "fr", brief: { ...startBrief(market), musts: [years] } })).text.trim(), "Street 0 est calme."); assert.match((await run("feng shui", deps(fake([say])), { lang: "fr" })).text, /file d’attente/);
+});
+test("cheaper stands next to the other price, and the largest needs both sizes", () => {
+  assert.ok(comparesBlindly("Street 1 est légèrement moins cher.", "Street 0 coûte 10 667 kr.")); assert.ok(!comparesBlindly("Street 1 est légèrement moins cher, 10 449 kr.", "Street 0 coûte 10 667 kr.")); assert.ok(comparesBlindly("Street 1 est le moins cher, 10 449 kr.", "Street 0 coûte 10 667 kr."));
+  assert.ok(comparesBlindly("Harrgatan 5 est le plus spacieux dans votre budget, 66 m².")); assert.ok(comparesBlindly("空间最大，但没有电梯")); assert.ok(!comparesBlindly("最大的问题是没有电梯。"));
 });

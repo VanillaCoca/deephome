@@ -9,7 +9,7 @@ import { topics, type Advice, type AimId, type Brief, type Change, type ChatEven
 import { langs, type Lang, type Say } from "../i18n";
 import { lower, number, typeset, type Tell } from "../i18n/say";
 import type { BedrockChatInput, BedrockMessage, Block, Piece } from "./bedrock";
-import { changeList, changesFrom, comparesBlindly, doubtsSchool, ledger, otherSchools, saidSo, theirSchool, type MarketData } from "./checks";
+import { changeList, changesFrom, asksYears, comparesBlindly, doubtsSchool, ledger, otherSchools, saidSo, theirSchool, type MarketData } from "./checks";
 
 export type Chat = (input: BedrockChatInput, signal?: AbortSignal) => AsyncIterable<Piece>;
 
@@ -188,8 +188,10 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   const byName = homes.filter(h => !known.has(h.title) && names(h)).sort((a, b) => talk.lastIndexOf(b.title) - talk.lastIndexOf(a.title));
   const earlier = [...onCards, ...byName].filter((h, i, all) => !shownNow.has(h.id) && all.findIndex(o => o.id === h.id) === i).slice(0, 4).flatMap(h => alone(h) ?? []);
   const flats = (r: Ranked) => { const { title } = homeOf(r.id, homes)!, n = homes.filter(h => h.title === title).length; return n > 1 && !known.has(title) ? { sameAddress: `${n} homes are listed at this address, so ask which one is meant` } : {}; };
-  const own = [...history.filter(h => h.role === "user").map(h => h.text), said].join("\n"), school = theirSchool(own, brief.goTo), others = school ? otherSchools(homes, school) : [], doubts = (text: string) => school && doubtsSchool(text, school, others);
-  const facts = { today: (now ?? new Date()).toLocaleDateString("en-CA", { timeZone: market.timeZone }), known_about_them: profile, ...(school ? { their_school: `in ${school.name}. They said so themselves, so it is settled. The schools named near these homes are other ones` } : {}), search: summaryOf(decision, data, lang, at), ...(earlier.length ? { homes_mentioned_before: earlier.map(r => ({ ...factsAbout(r, data, lang, at, { search: brief }), ...flats(r) })) } : {}), already_done: done, ...(before && before.brief.budget && done.length ? { what_that_did: whatChanged(before, decision, data) } : {}), not_placed_yet: missed, plain_facts: engine, ...(open ? { home_they_are_looking_at: factsAbout(open, data, lang, at, { search: brief }) } : {}) };
+  const own = [...history.filter(h => h.role === "user").map(h => h.text), said].join("\n"), school = theirSchool(own, brief.goTo), others = school ? otherSchools(homes, school) : [], doubts = (text: string) => brief.musts.some(m => m.key === "queue") && asksYears(text) ? "again" : school && doubtsSchool(text, school, others);
+  // Somebody who names a home wants to hear about that one and to see it. An address is no wish that was not understood.
+  const wanted = [...onCards, ...byName].filter(h => said.replace(/\s+/g, " ").includes(h.title.replace(/\s+/g, " ")) && (known.has(h.title) || homes.filter(o => o.title === h.title).length === 1))[0], asksFor = wanted && alone(wanted), street = wanted?.title.toLowerCase().split(" ")[0];
+  const facts = { today: (now ?? new Date()).toLocaleDateString("en-CA", { timeZone: market.timeZone }), known_about_them: profile, ...(school ? { their_school: `in ${school.name}. They said so themselves, so it is settled. The schools named near these homes are other ones` } : {}), search: summaryOf(decision, data, lang, at), ...(earlier.length ? { homes_mentioned_before: earlier.map(r => ({ ...factsAbout(r, data, lang, at, { search: brief }), ...flats(r) })) } : {}), already_done: done, ...(before && before.brief.budget && done.length ? { what_that_did: whatChanged(before, decision, data) } : {}), not_placed_yet: missed.filter(word => !street || !word.toLowerCase().includes(street)), ...(asksFor ? { home_they_ask_about: factsAbout(asksFor, data, lang, at, { search: brief }) } : {}), plain_facts: engine, ...(open ? { home_they_are_looking_at: factsAbout(open, data, lang, at, { search: brief }) } : {}) };
   // Everything it was given, home by home. What it says is held against this.
   const given = ledger(homes, lang, home => daysLeft(home, market, at)); for (const part of [facts, setting(data, lang), ...history.filter(h => h.role === "assistant").map(h => h.text)]) given.note(part);
   given.heard(own); let again = false, onlyWords = false, asked = false;
@@ -261,8 +263,6 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   advice ??= shownBefore;
   // Answers belong to a question that was asked, and a doubt that was left out must not come back as something known about them.
   if (advice && !/[?？]/.test(told)) advice = { ...advice, answers: [] };
-  // Somebody who names a home wants to see that one.
-  const wanted = [...onCards, ...byName].filter(h => said.replace(/\s+/g, " ").includes(h.title.replace(/\s+/g, " ")) && (known.has(h.title) || homes.filter(o => o.title === h.title).length === 1))[0];
   if (advice && wanted && !advice.homes.some(h => h.id === wanted.id)) advice = { ...advice, homes: [{ id: wanted.id, why: typeset(plainly(wanted.id), lang) }, ...advice.homes].slice(0, 3) };
   if (advice && school) advice = { ...advice, profile: Object.fromEntries(Object.entries(advice.profile).filter(([, line]) => !others.some(name => line.includes(name)))) };
   if (advice && (advice.homes.length || advice.answers.length || Object.keys(advice.profile).length)) yield { type: "advice", ...advice };

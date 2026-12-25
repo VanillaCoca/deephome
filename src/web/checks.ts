@@ -154,8 +154,14 @@ const small: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 
 const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|今晚|今夜|\btoday\b|\btonight\b|this evening|aujourd[’']hui|\bce soir\b|cette nuit|\bhoy\b|esta (?:noche|tarde)/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
 const noStairs = /(?:不用|不必|无需|無需|不需要|没有|沒有|免)(?:再)?(?:爬|走)?[楼樓]梯|no stairs|without (?:any )?stairs|sans escaliers?|pas d[’']escaliers?|sin escaleras/i, inFloors = /[一二两兩三四五六七八九十\d]\s?[楼樓](?![梯上下层層])/;
 const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|最[划劃]算|最[实實]惠|\bcheap(?:er|est)\b|(?:moins|plus) ch(?:er|ère)|(?:loyer|prix)[^.,;]{0,25} (?:moins|plus) (?:élevé|bas|avantageux|abordable)|más barat[ao]|(?:alquiler|precio)[^.,;]{0,25} más (?:baj|económic|asequible)|\blowest\b|\blower rent/i;
-/** A comparison of prices without a number in it cannot be checked, so it is only fine with both figures next to it. */
-export const comparesBlindly = (text: string) => compared.test(text) && sums(text).length < 2;
+/** The cheapest of all, against merely cheaper than the one before. */
+const utmost = /最|\b(?:le|la|les) (?:moins|plus)\b|\b(?:el|la|los|las) (?:\p{L}+ )?más\b|\bcheapest\b|\blowest\b/iu, largest = /最[宽寬]敞|(?:空[间間]|面[积積])最大|最大的(?:一[套间間]|房)|\ble plus (?:spacieux|grand)\b|\bthe (?:largest|biggest) (?:home|flat|apartment|place|one|of)\b|\bmost spacious\b|\bmás (?:amplio|amplia|espacios[oa])\b/i, sizes = /\d+(?:[.,]\d+)?\s?(?:m²|m2|㎡|平|sq)/gi;
+/** A comparison of prices or sizes without the numbers cannot be checked, so it is only fine with both figures next to it. "Cheaper, 10 449 kr" also stands when the sentence before gave the other price. */
+export const comparesBlindly = (text: string, before = "") => compared.test(text) && sums(text).length + (sums(text).length && !utmost.test(text) ? sums(before).length : 0) < 2 || largest.test(text) && (text.match(sizes) ?? []).length < 2;
+/** Words about the machine behind the conversation, which mean nothing to the person. */
+export const showsMachine = (text: string) => /[系][统統](?:里|裡|中|上|[无無]法|不能|[没沒]有|[显顯]示|找不到)|[数數][据據][库庫]|(?:[显顯]示|出示).{0,6}卡片|\b(?:the|my|our) (?:system|database)\b|\b(?:le|mon|notre) système\b|base de données|\b(?:el|mi|nuestro) sistema\b|base de datos/i.test(text);
+/** Asks for the years in the queue, which somebody has told already. */
+export const asksYears = (text: string) => asking.test(text) && /(?:ann[ée]es?|\bans\b|\bzéro\b)[^?]{0,40}(?:file|attente)|(?:file|attente)[^?]{0,40}(?:ann[ée]es?|\bans\b|depuis combien)|排[^？?]{0,8}(?:多少年|[几幾]年|多久|多[长長])|[队隊][龄齡]|排[队隊]年|years?[^?]{0,40}(?:queue|waiting)|how long[^?]{0,40}(?:queue|waiting)|años[^?]{0,40}(?:cola|espera|lista)|(?:cola|lista)[^?]{0,40}años/i.test(text);
 const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
 /** "The waiting time is not published" is wrong for a home whose publisher says that it asks for little or none, or what similar ones took. */
 const noWaitTold = /(?:等待|等候|排[队隊]|[轮輪]候)[^，。；,;]{0,10}(?:[没沒]有?|未)(?:公布|公[开開]|[说說]明|注明|[写寫])|(?:[没沒]有?|未)(?:公布|公[开開]|[说說]明)[^，。；,;]{0,8}(?:等待|等候|排[队隊]|[轮輪]候)|\bwait(?:ing)?\b[^.,;]{0,30}\b(?:not|n[’']t|un)\s?(?:been )?(?:published|stated|given|known)|\bnot (?:say|publish|state)[^.,;]{0,30}\bwait|attente[^.,;]{0,30}\b(?:pas|non) (?:été )?(?:publi|communiqu|indiqu|précis|connu)|espera[^.,;]{0,30}\bno (?:est[áa] |se ha |se |figura)?(?:public|indic|sabe|conoc)|\bno (?:se )?(?:publica|indica|dice)[^.,;]{0,30}espera/iu;
@@ -163,7 +169,8 @@ const littleWait = /几乎不用等|幾乎不用等|几乎不需要等|幾乎不
 /** "All of them are in one area": it sees four homes of many, so this only holds when the facts say that there is one area. */
 const everywhere = /\b(?:tou(?:te)?s|surtout|principalement|essentiellement|la plupart|all|mostly|mainly|most (?:of|homes|flats|places)|every|todos|todas|sobre todo|la mayor[ií]a|principalmente)\b|都在|全在|全都|全部|大多|大部分|主要在|基本(?:都|上)|集中在/i, homesWord = /logements?|appartements?|\b(?:ils|elles) sont|\b(?:homes|flats|apartments|options|they|them)\b|viviendas|pisos|est[áa]n|[房套]|[选選][择擇]|[它牠][们們]/i, theseFew = /\b(?:all|the) (?:two|three)\b|\bles (?:deux|trois)\b|\bl[ao]s (?:dos|tres)\b|[这這]?[两兩三][套间間]/i;
 
-const schooling = /schools?\b|kindergarten|daycare|[ée]coles?\b|coll[èe]ge|lyc[ée]e|maternelle|cr[èe]che|escuela|colegio|instituto|guarder[ií]a|skola\b|koulu|学校|學校|[小中上放]学|[小中上放]學|幼[儿兒]园|幼[儿兒]園/iu, asking = /[?？]["”’」』»)）]*\s*$/;
+const asking = /[?？]["”’」』»)）]*\s*$/;
+const schooling = /schools?\b|kindergarten|daycare|[ée]coles?\b|coll[èe]ge|lyc[ée]e|maternelle|cr[èe]che|escuela|colegio|instituto|guarder[ií]a|skola\b|koulu|学校|學校|[小中上放]学|[小中上放]學|幼[儿兒]园|幼[儿兒]園/iu;
 /** The place of the school somebody told us about: where they go, when one of their sentences names it together with a school. A question tells nothing. */
 export const theirSchool = (own: string, goTo?: Place) => goTo && (own.match(/[^.。!！?？\n]+[.。!！?？\n]?/g) ?? []).some(s => !asking.test(s) && schooling.test(s) && [goTo.name, ...(goTo.also ?? [])].some(name => plain(s).includes(plain(name)))) ? goTo : undefined;
 /** The schools next to homes that are too far from that place to be the same one. */
@@ -206,7 +213,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
     heard(text: string) { person += `\n${text}`; all += `\n${text}`; common += `\n${text}`; },
     /** A check for one answer, sentence after sentence. `home` ties it to one home from the start. */
     reader(home?: Home) {
-      let last = home ? [names.get(home.id)!] : [];
+      let last = home ? [names.get(home.id)!] : [], before = "";
       const from = (titles: string[]) => [common, ...titles.map(t => `${t}\n${about.get(t) ?? ""}`)].join("\n");
       const holds = (text: string, source: string) => sound(text, source, lang) && sums(text).every(sum => [...sums(source), ...numbersIn(person)].some(given => near(sum, given)));
       return (text: string) => {
@@ -215,12 +222,12 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
         const ok = several ? holds(text, all) : who.length ? holds(text, from(who)) : holds(text, common) || [...about.keys()].some(t => holds(text, from([t])));
         if (!ok || /[?？]["”’」』»)）]*\s*$/.test(text)) return ok;
         const them = who.length && !several ? homes.filter(h => who.includes(names.get(h.id)!)) : [], day = closing.test(text) ? dayWords.findLast(([word]) => word.test(text))?.[1] : undefined;
-        if (comparesBlindly(text) || !draws && draw.test(text) && !noDraw.test(text)) return false;
+        if (comparesBlindly(text, before) || showsMachine(text) || !draws && draw.test(text) && !noDraw.test(text)) return false;
         const part = partOf.exec(text)?.[1].toLowerCase(); if (part && !counts.has(small[part] ?? Number(part)) || only.test(text) && !counts.has(1)) return false;
         if (everywhere.test(text) && homesWord.test(text) && !theseFew.test(text) && !oneArea && areas.some(area => plain(text).includes(area))) return false;
         if (noWaitTold.test(text) && (them.length ? them.every(h => h.access.quick || h.access.queueYears) : here.length < 2 && littleWait.test(text))) return false;
         if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
-        if (here.length) last = here; return true;
+        if (here.length) last = here; before = text; return true;
       };
     },
   };
