@@ -78,8 +78,8 @@ export function Capsule() {
   }, [answer, hidden, open, settle]);
   if (!version) return null;
 
-  // On a phone two conditions fit when they are short. Otherwise one stands there whole, and the rest is a number.
-  const letters = [...shown.slice(0, 2).map(c => c.label).join("")].reduce((n, letter) => n + (letter > "\u2e80" ? 1.8 : 1), 0), fits = letters > 16 ? 1 : 2;
+  // On a phone two conditions fit when they are short and the screen is not ultra-narrow. Otherwise one stands whole, and the rest is a number.
+  const letters = [...shown.slice(0, 2).map(c => c.label).join("")].reduce((n, letter) => n + (letter > "\u2e80" ? 1.8 : 1), 0), fits = room.width < 340 || letters > 16 ? 1 : 2;
   const first = shown.slice(0, 4), more = shown.length - first.length, reading = phase === "reading", grown = origin.current;
   const size = open ? { width: room.width, height: room.height, borderRadius: 28 } : { width: width || 320, height: HEIGHT, borderRadius: HEIGHT / 2 };
   return <>
