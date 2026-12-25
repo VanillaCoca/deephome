@@ -165,6 +165,7 @@ export function sentences() {
     flush() { const last = rest; rest = ""; return last.trim() ? [last] : []; },
   };
 }
+const coins: Record<string, [string, string]> = { SEK: ["克朗", "克朗"], EUR: ["欧元", "歐元"], USD: ["美元", "美元"], CAD: ["加元", "加元"] };
 const unmarked = (text: string) => text.replace(/\*\*|__|`/g, "").replace(/\s*——?\s*(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])\s*——?\s*/g, "，").replace(/\s+[—–]\s+|—/g, ", ").replace(/^\s*(?:#+|[-*•])\s+/, "");
 
 const weighing: Tell<[homes: number]> = { en: n => `Going through ${number(n, "en")} homes with that in mind`, "zh-Hans": n => `按你说的重新看这 ${number(n, "zh-Hans")} 套房子`, "zh-Hant": n => `按你說的重新看這 ${number(n, "zh-Hant")} 間房子`, fr: n => `Je reprends les ${number(n, "fr")} logements avec cela en tête`, es: n => `Repaso las ${number(n, "es")} viviendas con eso en mente` };
@@ -193,7 +194,7 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   const wanted = [...onCards, ...byName].filter(h => said.replace(/\s+/g, " ").includes(h.title.replace(/\s+/g, " ")) && (known.has(h.title) || homes.filter(o => o.title === h.title).length === 1))[0], asksFor = wanted && alone(wanted), street = wanted?.title.toLowerCase().split(" ")[0];
   const facts = { today: (now ?? new Date()).toLocaleDateString("en-CA", { timeZone: market.timeZone }), known_about_them: profile, ...(school ? { their_school: `in ${school.name}. They said so themselves, so it is settled. The schools named near these homes are other ones` } : {}), search: summaryOf(decision, data, lang, at), ...(earlier.length ? { homes_mentioned_before: earlier.map(r => ({ ...factsAbout(r, data, lang, at, { search: brief }), ...flats(r) })) } : {}), already_done: done, ...(before && before.brief.budget && done.length ? { what_that_did: whatChanged(before, decision, data) } : {}), not_placed_yet: missed.filter(word => !street || !word.toLowerCase().includes(street)), ...(asksFor ? { home_they_ask_about: factsAbout(asksFor, data, lang, at, { search: brief }) } : {}), plain_facts: engine, ...(open ? { home_they_are_looking_at: factsAbout(open, data, lang, at, { search: brief }) } : {}) };
   // Everything it was given, home by home. What it says is held against this.
-  const given = ledger(homes, lang, home => daysLeft(home, market, at)); for (const part of [facts, setting(data, lang), ...history.filter(h => h.role === "assistant").map(h => h.text)]) given.note(part);
+  const given = ledger(homes, lang, home => daysLeft(home, market, at), market.counts); for (const part of [facts, setting(data, lang), ...history.filter(h => h.role === "assistant").map(h => h.text)]) given.note(part);
   given.heard(own); let again = false, onlyWords = false, asked = false;
   const inside = (text: string) => text.replace(/[<>]/g, " "), past = history.slice(history.findIndex(h => h.role === "user")).slice(0, history.length);
   const messages: BedrockMessage[] = [...(history.some(h => h.role === "user") ? past : []).map(h => ({ role: h.role, content: inside(h.text) })), { role: "user", content: `${Object.entries(facts).map(([name, value]) => `<${name}>${typeof value === "string" ? value : JSON.stringify(value)}</${name}>`).join("\n")}\n<said>${inside(said)}</said>` }];
@@ -203,13 +204,15 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   /** What the facts say for a home, when nobody found better words. */
   const plainly = (id: string) => { const home = homeOf(id, homes); return ((home && alone(home))?.reasons ?? []).filter(r => r.basis !== "unknown").sort((a, b) => Number(brief.aims.some(x => x.said && x.id === b.aim)) - Number(brief.aims.some(x => x.said && x.id === a.aim))).slice(0, 2).map((r, i) => i ? lower(r.fact) : r.fact).join(lang.startsWith("zh") ? "，" : ", "); };
 
+  // In Chinese a bare 元 is Chinese money, whatever the market. Here it always means the money of the place.
+  const coin = coins[market.currency]?.[lang === "zh-Hant" ? 1 : 0], clean = (text: string) => coin && lang.startsWith("zh") ? unmarked(text).replace(/(?<=[\d万萬千]\s?)[元块塊](?!\p{L}?[/／])/gu, coin) : unmarked(text);
   if (signal?.aborted) stop.abort(); else signal?.addEventListener("abort", leave, { once: true });
   try {
     for (let round = 0; round < ROUNDS; round++) {
       // In the first round words can turn out to be a mere "let me look" before a tool, so they wait until that is clear. After a tool has answered they are the reply, and each sentence goes out as soon as it stands.
       const cut = sentences(), left: string[] = []; let message: Extract<Piece, { type: "message" }> | undefined, staged: string[] = [], flushing = round > 0, discard = false; const before = told.length;
       const emit = function* (parts: string[]): Generator<ChatEvent> {
-        for (const part of parts) { const text = unmarked(part); if (!text.trim() || told.length + text.length > LONGEST) continue; if (doubts(text) === "again") { if (process.env.VERCEL_ENV !== "production") console.warn("adviser did not ask again", text); continue; } if (!fine(text)) left.push(text.trim()); if (left.length && !again) return; if (left.at(-1) === text.trim()) continue; const lead = told && !/\s$/.test(told) && !/^[\u3000-\u9fff“「]/.test(text) && !/[。！？」”]$/.test(told) ? " " : "", delta = lead + typeset(text, lang); told += delta; yield { type: "text", delta }; }
+        for (const part of parts) { const text = clean(part); if (!text.trim() || told.length + text.length > LONGEST) continue; if (doubts(text) === "again") { if (process.env.VERCEL_ENV !== "production") console.warn("adviser did not ask again", text); continue; } if (!fine(text)) left.push(text.trim()); if (left.length && !again) return; if (left.at(-1) === text.trim()) continue; const lead = told && !/\s$/.test(told) && !/^[\u3000-\u9fff“「]/.test(text) && !/[。！？」”]$/.test(told) ? " " : "", delta = lead + typeset(text, lang); told += delta; yield { type: "text", delta }; }
       };
       try {
         for await (const piece of chat({ system, messages, tools, maxTokens: 1500, ...(onlyWords ? { toolChoice: { type: "none" as const } } : {}) }, stop.signal)) {
@@ -232,7 +235,7 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
       if (!searchTool && !discard) { yield* emit([...staged, ...rest]); staged = []; }
       if (shown) {
         // Any home whose facts it was given can have a card.
-        advice = adviceFrom(shown.input, homes.filter(h => given.seen.has(h.id)), fits, lang, plainly);
+        advice = adviceFrom(shown.input, homes.filter(h => given.seen.has(h.id)), fits, lang, plainly, clean);
       }
       if (left.length && process.env.VERCEL_ENV !== "production") console.warn("adviser left out", left);
       if (!told.trim() && !searchTool && process.env.VERCEL_ENV !== "production") console.warn("adviser without words", message.stop, JSON.stringify(message.content).slice(0, 1500));
@@ -269,11 +272,11 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   return true;
 }
 /** What the model wants to show, checked: homes that are there, reasons and answers that hold. A card without a reason that holds gets the plain facts. */
-function adviceFrom(raw: any, homes: Home[], fits: (text: string, home: Home) => boolean, lang: Lang, plain: (id: string) => string): Advice {
+function adviceFrom(raw: any, homes: Home[], fits: (text: string, home: Home) => boolean, lang: Lang, plain: (id: string) => string, clean: (text: string) => string): Advice {
   const array = (value: unknown) => Array.isArray(value) ? value : [], seen = new Set<string>();
   return {
-    homes: array(raw?.homes).flatMap((h: any) => { const id = String(h?.id ?? ""), why = typeset(unmarked(words(h?.why, 200)), lang); const home = homeOf(id, homes); if (!home || seen.has(id)) return []; seen.add(id); const ok = !why || fits(why, home); if (!ok && process.env.VERCEL_ENV !== "production") console.warn("adviser dropped why", why); return [{ id, why: ok && why ? why : typeset(plain(id), lang) }]; }).slice(0, 3),
-    answers: array(raw?.answers).map((a: unknown) => typeset(unmarked(words(a, 60)), lang)).filter(a => a && !isUnfair(a)).slice(0, 4), profile: profileFrom(raw?.learned),
+    homes: array(raw?.homes).flatMap((h: any) => { const id = String(h?.id ?? ""), why = typeset(clean(words(h?.why, 200)), lang); const home = homeOf(id, homes); if (!home || seen.has(id)) return []; seen.add(id); const ok = !why || fits(why, home); if (!ok && process.env.VERCEL_ENV !== "production") console.warn("adviser dropped why", why); return [{ id, why: ok && why ? why : typeset(plain(id), lang) }]; }).slice(0, 3),
+    answers: array(raw?.answers).map((a: unknown) => typeset(clean(words(a, 60)), lang)).filter(a => a && !isUnfair(a)).slice(0, 4), profile: profileFrom(raw?.learned),
   };
 }
 export type { Market };

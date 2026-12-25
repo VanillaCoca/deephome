@@ -148,12 +148,18 @@ const sums = (text: string) => [...text.normalize("NFKC").matchAll(amount)].flat
 /** A draw is only spoken of where homes go by one, except to say that this is none. */
 const draw = /抽签|抽籤|摇号|搖號|\blotter(?:y|ies)\b|\btirages?\b|\bsorteos?\b|\bloteries?\b/i, noDraw = /(?:不是|并非|並非|不靠|没有|沒有|非)\s*(?:抽签|抽籤|摇号|搖號)|\b(?:not|no|never|pas|ni|sin)\b[^.,;]{0,24}(?:lotter|tirage|sorteo|loterie)/i;
 /** "Two of them have a second bedroom", and "the only one": counts that have to come from the facts. */
-const partOf = /(?:其中(?:只)?(?:有)?\s*|\bdont\s+|\bof (?:which|them|those),?\s+|\bde (?:las|los) que\s+)(\d+|[一二两兩三四五六七八九]|une?|deux|trois|one|two|three|una?|dos|tres)(?![\p{L}\d])(?!\s*(?:分|min|%|公|米|k))/iu, only = /唯一|\bonly (?:one|home|flat|apartment|place|option)\b|\bseule?s? (?:logement|appartement|option|choix)\b|\b(?:le seul|la seule|the only one|el único|la única) (?:qui|that|which|que)\b|\búnic[ao]s?\b/i;
+const partOf = /(?:其中(?:只)?(?:有)?\s*|\bdont\s+|\bof (?:which|them|those),?\s+|\bde (?:las|los) que\s+)(\d+|[一二两兩三四五六七八九]|une?|deux|trois|one|two|three|una?|dos|tres)(?![\p{Script=Latin}\d])(?!\s*(?:分|min|%|公|米|k|chambres?|pièces?|(?:bed)?rooms?|habitaciones|dormitorios|[个個间間]?[是为為]?(?:[卧臥]室|房[间間])))/iu, only = /唯一|\bonly (?:one|home|flat|apartment|place|option)\b|\bseule?s? (?:logement|appartement|option|choix)\b|\b(?:le seul|la seule|the only one|el único|la única) (?:qui|that|which|que)\b|\búnic[ao]s?\b/i;
 const small: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, un: 1, une: 1, deux: 2, trois: 3, one: 1, two: 2, three: 3, una: 1, dos: 2, tres: 3 }, countKeys = /^(?:homesThatFit|homesThatFitBefore|homesThatFitNow|homesNow|homesByRooms|homesThatAskLittleOrNoWaiting|howMany|rulesOut)$/;
 /** What a sentence says about the last day, in days from today. */
 const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|今晚|今夜|\btoday\b|\btonight\b|this evening|aujourd[’']hui|\bce soir\b|cette nuit|\bhoy\b|esta (?:noche|tarde)/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
 const noStairs = /(?:不用|不必|无需|無需|不需要|没有|沒有|免)(?:再)?(?:爬|走)?[楼樓]梯|no stairs|without (?:any )?stairs|sans escaliers?|pas d[’']escaliers?|sin escaleras/i, inFloors = /[一二两兩三四五六七八九十\d]\s?[楼樓](?![梯上下层層])/;
 const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|最[划劃]算|最[实實]惠|\bcheap(?:er|est)\b|(?:moins|plus) ch(?:er|ère)|(?:loyer|prix)[^.,;]{0,25} (?:moins|plus) (?:élevé|bas|avantageux|abordable)|más barat[ao]|(?:alquiler|precio)[^.,;]{0,25} más (?:baj|económic|asequible)|\blowest\b|\blower rent/i;
+/** How many rooms or bedrooms a sentence gives a home. One is left alone, because "one more room" counts nothing. */
+const roomsSaid = /(?<![\p{L}\d.,])(\d|deux|trois|quatre|cinq|two|three|four|five|dos|tres|cuatro|cinco)[\s-]+(?:(pièces?|estancias|rooms?)|(chambres?|bedrooms?|dormitorios|habitaciones))(?!\p{L})|([二两兩三四五六\d])\s*(?:[个個间間]\s*)?(?:(房[间間]|居室)|(卧室|臥室|睡房))/giu, spelledOut: Record<string, number> = { deux: 2, trois: 3, quatre: 4, cinq: 5, two: 2, three: 3, four: 4, five: 5, dos: 2, tres: 3, cuatro: 4, cinco: 5, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+/** Whether the rooms a sentence names can be those of this home. Where every room counts, the living room is one of them and no bedroom. */
+function roomsHold(text: string, { rooms }: Home, counting: Market["counts"]) {
+  return rooms == null || [...text.normalize("NFKC").matchAll(roomsSaid)].every(m => { const n = spelledOut[(m[1] ?? m[4]).toLowerCase()] ?? Number(m[1] ?? m[4]), beds = Boolean(m[3] ?? m[6]); return n < 2 || (counting === "bedrooms" ? n === rooms || !beds && n === rooms + 1 : beds ? n === Math.floor(rooms) - 1 : Math.abs(n - rooms) < 1); });
+}
 /** The cheapest of all, against merely cheaper than the one before. */
 const utmost = /最|\b(?:le|la|les) (?:moins|plus)\b|\b(?:el|la|los|las) (?:\p{L}+ )?más\b|\bcheapest\b|\blowest\b/iu, largest = /最[宽寬]敞|(?:空[间間]|面[积積])最大|最大的(?:一[套间間]|房)|\ble plus (?:spacieux|grand)\b|\bthe (?:largest|biggest) (?:home|flat|apartment|place|one|of)\b|\bmost spacious\b|\bmás (?:amplio|amplia|espacios[oa])\b/i, sizes = /\d+(?:[.,]\d+)?\s?(?:m²|m2|㎡|平|sq)/gi;
 /** A comparison of prices or sizes without the numbers cannot be checked, so it is only fine with both figures next to it. "Cheaper, 10 449 kr" also stands when the sentence before gave the other price. */
@@ -189,7 +195,7 @@ export function doubtsSchool(text: string, place: Place, others: string[]): "aga
  * `note` takes everything the model gets. `holds` checks a sentence against the home it is about: the one it names, or
  * else the one named last in the same answer.
  */
-export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined) {
+export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined, counting: Market["counts"] = "rooms") {
   const names = new Map(homes.map(h => [h.id, plain(h.title)])), titles = [...new Set(names.values())], about = new Map<string, string>();
   let common = "", all = "", person = "", oneArea = false; const areas = [...Map.groupBy(homes.flatMap(h => [...new Set([h.area, h.city])]).filter(Boolean), plain)].filter(([, all]) => all.length < homes.length / 2).map(([name]) => name), counts = new Set<number>(), seen = new Set<string>(), draws = homes.some(h => h.access.kind === "lottery");
   const count = (value: unknown): void => { if (typeof value === "number") counts.add(value); else if (value && typeof value === "object") Object.values(value).forEach(count); };
@@ -226,6 +232,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
         const part = partOf.exec(text)?.[1].toLowerCase(); if (part && !counts.has(small[part] ?? Number(part)) || only.test(text) && !counts.has(1)) return false;
         if (everywhere.test(text) && homesWord.test(text) && !theseFew.test(text) && !oneArea && areas.some(area => plain(text).includes(area))) return false;
         if (noWaitTold.test(text) && (them.length ? them.every(h => h.access.quick || h.access.queueYears) : here.length < 2 && littleWait.test(text))) return false;
+        if (them.length === 1 && !roomsHold(text, them[0], counting)) return false;
         if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
         if (here.length) last = here; before = text; return true;
       };

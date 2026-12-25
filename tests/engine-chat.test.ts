@@ -270,3 +270,10 @@ test("cheaper stands next to the other price, and the largest needs both sizes",
   assert.ok(comparesBlindly("Street 1 est légèrement moins cher.", "Street 0 coûte 10 667 kr.")); assert.ok(!comparesBlindly("Street 1 est légèrement moins cher, 10 449 kr.", "Street 0 coûte 10 667 kr.")); assert.ok(comparesBlindly("Street 1 est le moins cher, 10 449 kr.", "Street 0 coûte 10 667 kr."));
   assert.ok(comparesBlindly("Harrgatan 5 est le plus spacieux dans votre budget, 66 m².")); assert.ok(comparesBlindly("空间最大，但没有电梯")); assert.ok(!comparesBlindly("最大的问题是没有电梯。"));
 });
+test("rooms are those of the home, and money in Chinese is the money of the place", async () => {
+  const flat = [{ ...homes[0], rooms: 4 }, ...homes.slice(1)] as Home[], says = (text: string, counting: Market["counts"] = "rooms") => { const book = ledger(flat, undefined, undefined, counting); book.note({ homes: [{ id: "h0", name: "Street 0", facts: "4 rooms" }] }); return book.reader()(text); };
+  for (const text of ["Street 0 有三个房间。", "Street 0 a trois pièces.", "Street 0 has 4 bedrooms.", "Street 0 tiene tres estancias."]) assert.ok(!says(text), text);
+  for (const text of ["Street 0 有四个房间，其中三个是卧室。", "Street 0，三间卧室。", "Street 0 a quatre pièces, dont trois chambres.", "Street 0 多出一个能关门的房间。"]) assert.ok(says(text), text);
+  assert.ok(says("Street 0 has 4 bedrooms.", "bedrooms")); assert.ok(!says("Street 0 has 3 bedrooms.", "bedrooms"));
+  const r = await run("风水", deps(fake([{ say: "Street 0 月租 8 000 元。", use: [["show", { homes: [{ id: "h5", why: "租金 10 500 元" }] }]] }])), { lang: "zh-Hans" }); assert.match(r.text, /8\D000 ?克朗/); assert.match(r.advice!.homes[0].why, /克朗/);
+});
