@@ -216,3 +216,9 @@ test("a rent within the budget is told as such, also when a transit pass takes t
   const town = { ...market, living: { transitPass: { amount: 900, source: "" } } }, calls: any[] = []; await run("under 8 200 kr", deps(fake([calm], calls), { markets: async () => [town], load: async () => ({ market: town, homes: homes.map(h => ({ ...h, at: [59.42, 18.06] })) as unknown as Home[] }) }));
   const facts = calls[0].messages.at(-1).content; assert.match(facts, /"rentFitsButNotWithTransitPass":\{"howMany":1.*"rent":"8.000.kr".*"budget":"the rent is within their 8.200.kr, only our estimate/s); assert.match(facts, /our estimate, bought separately/);
 });
+test("what a new budget brings is told against the old one, and a lift means no flights", async () => {
+  const calls: any[] = [], d = deps(fake([calm], calls), { load: async () => ({ market, homes: [{ ...homes[0], floor: 3, features: { lift: true }, travel: [10, 40] }, { ...homes[1], price: 9000, floor: 3, travel: [10, 20] }] as unknown as Home[] }) });
+  await run("up to 9 500 kr", d, { brief: { ...startBrief(market), budget: { amount: 8200, said: "8200" }, goTo: market.places[0] } });
+  const facts = calls[0].messages.at(-1).content; assert.match(facts, /<what_that_did>\{"homesThatFitBefore":1,"homesThatFitNow":2,"budgetBefore":"8.200.kr","budgetNow":"9.500.kr","shortestWayBefore":"40 min to KTH","shortestWayNow":"20 min to KTH"/);
+  assert.match(facts, /"stairs":"a lift goes up to it/); assert.match(facts, /"stairs":"3 flights of stairs inside the building, and the listing does not say/);
+});

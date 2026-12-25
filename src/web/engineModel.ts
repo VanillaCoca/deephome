@@ -65,7 +65,7 @@ export async function* converse(body: { text: string; lang?: Lang; brief?: unkno
   let spoke = false;
   if (person && deps.chat && allowed(person)) {
     const looking = open && homes.includes(open) ? after.ranked.find(r => r.id === open.id) ?? after.nearly.find(r => r.id === open.id) ?? decide({ ...next, budget: undefined, musts: [], belongsTo: open.access.only, tenure: open.tenure }, [open], market, deps.now, lang).ranked[0] : undefined;
-    spoke = yield* advise({ said, lang, data, brief: next, done: changes, missed: leftover, engine: own, history, profile: profileFrom(body.profile), open: looking, chat: deps.chat, now: deps.now, wait: deps.wait ?? 40_000, signal: deps.signal });
+    spoke = yield* advise({ said, lang, data, brief: next, done: changes, missed: leftover, engine: own, history, profile: profileFrom(body.profile), open: looking, chat: deps.chat, now: deps.now, wait: deps.wait ?? 40_000, signal: deps.signal, before });
   }
   if (!spoke) yield { type: "text", delta: own };
   yield { type: "done", by: spoke ? "model" : "engine" };
