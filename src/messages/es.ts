@@ -94,6 +94,9 @@ export const es: Messages = {
   },
   home: {
     more: "Más información", map: home => `${home} y los edificios de alrededor`,
+    viewMode: "Modo de vista", viewPlan: "Plano del edificio", viewStreet: "Vista de calle", viewPhoto: "Fotografía",
+    streetNotice: (date?: string) => date ? `Vista de la calle, no de la vivienda en sí (${date}). Fuente: Google Street View.` : "Vista de la calle, no de la vivienda en sí. Fuente: Google Street View.",
+    streetPhotoNotice: "Vista de la calle, no de la vivienda en sí.", photoSource: (credit: string) => `Fuente: ${credit}`,
     back: n => n < 2 ? "Volver a la lista" : `Las ${number(n, "es")} viviendas`, all: "Todas las viviendas", save: "Guardar", saved: "Guardada", publisher: "Abrir la página del anunciante", unpriced: "Precio sin indicar",
     plan: (home, time) => `${home} y los edificios de alrededor a ${/^0?1(?::|\b)/.test(time) ? "la" : "las"} ${time}`, season: "Estación del año", days: ["21 dic", "21 mar", "21 jun"], time: "Hora del día",
     lit: (side, floor) => `El sol da en ${side}${floor != null ? `, a la altura de la ${floorName(floor)}` : ""}.`, blocked: "Los edificios de alrededor tapan el sol a esta hora.", down: "El sol está bajo el horizonte.",

@@ -86,6 +86,9 @@ export const zhHans: Messages = {
   },
   home: {
     more: "其他信息", map: home => `${home} 和周围的建筑`,
+    viewMode: "视图切换", viewPlan: "建筑平面图", viewStreet: "街景", viewPhoto: "实景照片",
+    streetNotice: (date?: string) => date ? spaced(`街景，不是房屋本身（拍摄于 ${date}）。来源：Google 街景。`) : "街景，不是房屋本身。来源：Google 街景。",
+    streetPhotoNotice: "街景，不是房屋本身。", photoSource: (credit: string) => spaced(`来源：${credit}`),
     back: count => `回到 ${homes(count)}`, all: "全部房子", save: "收藏", saved: "已收藏", publisher: "打开发布方页面", unpriced: "未标明价格",
     plan: (home, time) => `${time} 时的 ${home} 和周围的建筑`, season: "季节", days: ["12 月 21 日", "3 月 21 日", "6 月 21 日"], time: "时间",
     lit: (side, floor) => spaced(`阳光照在${side}${floor != null ? `，按${floor <= 0 ? "底层" : `地面以上第 ${floor} 层`}看` : ""}。`), blocked: "现在阳光被周围的楼挡住了。", down: "太阳已经下山。",

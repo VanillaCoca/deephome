@@ -59,6 +59,10 @@ export interface Home {
   at: LatLon | null;
   /** Key into <market>-plans.json: the buildings around this home. */
   plan?: string;
+  /** Authorized photograph of the home or its street, with credit and licence. */
+  photo?: { url: string; kind: "listing" | "street"; date?: string; credit?: string; creditUrl?: string; license?: string; licenseUrl?: string };
+  /** Verified Google Street View metadata (only ID, heading and capture date — never cached images). */
+  streetView?: { panoId: string; heading?: number; date?: string };
   url: string;
   listedAt?: string;
   checkedAt: string;

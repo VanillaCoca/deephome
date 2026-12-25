@@ -12,6 +12,7 @@ import type { AimId, Brief, Home, Must, Near, Ranked } from "@/src/engine/types"
 import { numbers } from "@/src/i18n";
 import { direction, litSides, sunAt } from "@/src/sun";
 import { isClosed } from "@/components/pages/facts";
+import { streetViewEmbedUrl } from "@/lib/streetview";
 import { cx } from "@/utils/cx";
 import { Limits } from "./Eligible";
 import type { Keeping } from "./Stage";
@@ -53,6 +54,10 @@ export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
   const closed = isClosed(home, market) ? givenOut(home, market, lang).at(-1) : undefined;
   const unknown = ranked?.reasons.filter(r => r.ask) ?? [];
   const cares = useMemo(() => caresOf(version?.brief), [version]), sunny = cares.includes("light"), wanted = new Set(cares.flatMap(id => about[id] ?? []));
+  const streetUrl = streetViewEmbedUrl(home);
+  const mediaModes = ([home.photo?.url && "photo", streetUrl && "street", home.plan && "plan"].filter(Boolean)) as ("photo" | "street" | "plan")[];
+  const [media, setMedia] = useState<"photo" | "street" | "plan">(() => sunny && home.plan ? "plan" : home.photo?.url ? "photo" : streetUrl ? "street" : "plan");
+  const activeMedia = mediaModes.includes(media) ? media : mediaModes[0];
   /** The facts that answer what they asked, in their order. Light has the plan and its controls for that. */
   const answers = cares.filter(id => !(id === "light" && plan)).flatMap(id => ranked?.reasons.filter(r => r.aim === id && r.basis !== "unknown") ?? []).slice(0, 3);
   const places = around.filter(key => home.place[key]).sort((a, b) => Number(wanted.has(b)) - Number(wanted.has(a))), nearby = places.length > 0 && <Section title={t.around}><dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">{places.map(key => { const near = home.place[key] as Near; return <div key={key}><dt className="text-caption-1-regular text-text-tertiary">{t.near[key]}</dt><dd className="text-body-regular text-text-primary">{near.name}</dd><dd className="text-caption-1-regular text-text-secondary tabular-nums">{text.list([`${near.metres.toLocaleString(numbers[lang])} m`, ...(key === "transit" && home.place.transit!.toCentre ? [t.toCentre(home.place.transit!.toCentre, market.centre.name)] : [])])}</dd></div>; })}</dl></Section>;
@@ -69,11 +74,22 @@ export function HomeView({ home, keep }: { home: Home; keep: Keeping }) {
     </div></div>
 
     <div className="mx-auto max-w-[1180px] px-4 pt-4 pb-48 sm:px-6">
-      <div className={cx("grid gap-8", home.plan && "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
-        {home.plan && <div>
-          <div className="relative aspect-square overflow-hidden rounded-3xl border border-border-button-default sm:aspect-[5/4]">{plan && (sunny ? <Plan plan={plan} sun={sun} floor={home.floor ?? 1} view={190} label={t.plan(home.title, time)}/> : <Plan plan={plan} view={190} label={t.map(home.title)}/>)}
-            <span aria-hidden className="absolute end-4 top-4 flex h-7 items-center gap-1 rounded-full bg-background-primary-default ps-2 pe-2.5 text-caption-1-medium text-text-primary shadow-sm"><RiArrowUpLine className="size-3.5"/>N</span></div>
-          {sunny && <><div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className={cx("grid gap-8", mediaModes.length > 0 && "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
+        {mediaModes.length > 0 && <div>
+          {mediaModes.length > 1 && <div className="mb-3"><SegmentedControl aria-label={t.viewMode} selectedKeys={[activeMedia]} onSelectionChange={keys => { const next = [...keys][0]; if (next) setMedia(next as typeof media); }}>{mediaModes.map(mode => <SegmentedControlItem key={mode} id={mode}>{mode === "photo" ? t.viewPhoto : mode === "street" ? t.viewStreet : t.viewPlan}</SegmentedControlItem>)}</SegmentedControl></div>}
+          <div className="relative aspect-square overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default sm:aspect-[5/4]">
+            {activeMedia === "street" && streetUrl ? <iframe src={streetUrl} title={t.viewStreet} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen className="block size-full min-h-[240px] border-0"/>
+              : activeMedia === "photo" && home.photo ? <img src={home.photo.url} alt={home.title} className="block size-full object-cover"/>
+              : <>{plan && (sunny ? <Plan plan={plan} sun={sun} floor={home.floor ?? 1} view={190} label={t.plan(home.title, time)}/> : <Plan plan={plan} view={190} label={t.map(home.title)}/>)}
+                <span aria-hidden className="absolute end-4 top-4 flex h-7 items-center gap-1 rounded-full bg-background-primary-default ps-2 pe-2.5 text-caption-1-medium text-text-primary shadow-sm"><RiArrowUpLine className="size-3.5"/>N</span></>}
+          </div>
+          {activeMedia === "street" && <p className="mt-2 text-caption-1-regular text-text-tertiary">{t.streetNotice(home.streetView?.date)}</p>}
+          {activeMedia === "photo" && home.photo && <p className="mt-2 text-caption-1-regular text-text-tertiary">
+            {home.photo.kind === "street" && <>{t.streetPhotoNotice}{home.photo.date ? ` (${home.photo.date}) ` : " "}</>}
+            {home.photo.credit && (home.photo.creditUrl ? <a href={home.photo.creditUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text-secondary">{t.photoSource(home.photo.credit)}</a> : t.photoSource(home.photo.credit))}
+            {home.photo.license && <> · {home.photo.licenseUrl ? <a href={home.photo.licenseUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text-secondary">{home.photo.license}</a> : home.photo.license}</>}
+          </p>}
+          {activeMedia === "plan" && sunny && <><div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
             <SegmentedControl aria-label={t.season} selectedKeys={[season]} onSelectionChange={keys => { const next = [...keys][0]; if (next) setSeason(next as typeof season); }}>{seasons.map(([id], i) => <SegmentedControlItem key={id} id={id}>{t.days[i]}</SegmentedControlItem>)}</SegmentedControl>
             <Slider aria-label={t.time} thumbLabel={t.time} minValue={4 * 60} maxValue={22 * 60} step={10} value={minutes} onChange={setMinutes} formatValue={v => `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`} className="min-w-48 flex-1"/>
           </div>

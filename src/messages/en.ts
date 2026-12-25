@@ -93,6 +93,9 @@ export const en = {
   },
   home: {
     more: "More information", map: home => `${home} and the buildings around it`,
+    viewMode: "Image view", viewPlan: "Building plan", viewStreet: "Street view", viewPhoto: "Photograph",
+    streetNotice: (date?: string) => date ? `Street view, not the home itself (${date}). Source: Google Street View.` : "Street view, not the home itself. Source: Google Street View.",
+    streetPhotoNotice: "Street view, not the home itself.", photoSource: (credit: string) => `Source: ${credit}`,
     back: (n: number) => `Back to ${homes(n)}`, all: "All homes", save: "Save", saved: "Saved", publisher: "Open the publisher’s page", unpriced: "Price not stated",
     plan: (home: string, time: string) => `${home} and the buildings around it at ${time}`, season: "Season", days: ["21 Dec", "21 Mar", "21 Jun"], time: "Time of day",
     /** `side` comes with its article, "the south and west side". */

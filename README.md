@@ -23,6 +23,8 @@ For accounts, copy the public URL and publishable key of your Supabase project i
 
 For the optional broker-style adviser model, set `AWS_BEDROCK_API_KEY` (or `AWS_BEARER_TOKEN_BEDROCK`) and `AWS_REGION`, and `BEDROCK_MODEL_ID` to change the model. Set `LLM_REQUIRES_AUTH=true` to limit it to signed-in people (otherwise it runs for all visitors within `LLM_DAILY_LIMIT` and `LLM_TOTAL_LIMIT`). The adviser updates the search through checked tools and every fact and number is verified against the engine; without it, the engine reads and answers everything itself.
 
+For interactive street view on home detail pages (via Google Maps Embed API, which is free and unlimited with an HTTP-referrer-restricted key), set `NEXT_PUBLIC_GOOGLE_MAPS_KEY`. Without it, detail pages show the building plan alone.
+
 Run `npm run typecheck`, `npm test` and `npm run build` before publishing. `npx tsx eval/engine.ts` measures how well sentences are read, compares the engine with plain filters, and times it.
 
 ## Where things are
