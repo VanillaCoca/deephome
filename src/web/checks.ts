@@ -142,7 +142,7 @@ export function sound(text: string, given: string, lang?: Lang) {
 
 /** Words that turn from the home just named to another one, or to several. */
 const elsewhere = /另|其他|其它|第[二三][套间間]|前者|后者|後者|刚才|剛才|[两兩三]套|[两兩三][间間](?!房)|\b(?:others?|another|the second|the third|both|former|latter|(?:the|these) two|autres?|les deux|ces deux|(?:la|le) (?:seconde?|première|premier|deuxième)|ce(?:lle|lui)-ci|otr[ao]s?|la (?:segunda|tercera|primera)|ambas|(?:las|estas) dos)\b/iu;
-const digits = String.raw`(?<![\p{L}\d])(?:\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?!\d)`, amount = new RegExp(String.raw`[$€]\s?${digits}|${digits}\s?[k万千]?\s?(?:[$€]|(?:kr|sek|cad|usd|eur|euros?|couronnes?|coronas?|kronor|dollars?|dólares)\b|克朗|欧元|歐元|加元|美元)`, "giu");
+const digits = String.raw`(?<![\p{Script=Latin}\d])(?:\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?!\d)`, amount = new RegExp(String.raw`[$€]\s?${digits}|${digits}\s?[k万千]?\s?(?:[$€]|(?:kr|sek|cad|usd|eur|euros?|couronnes?|coronas?|kronor|dollars?|dólares)\b|克朗|欧元|歐元|加元|美元)`, "giu");
 /** The sums of money in a text. "270 sq ft" is in the facts, and "$270 less" still is not. */
 const sums = (text: string) => [...text.normalize("NFKC").matchAll(amount)].flatMap(m => numbersIn(m[0].replace(/[$€]/g, " ")));
 /** A draw is only spoken of where homes go by one, except to say that this is none. */
@@ -153,7 +153,7 @@ const small: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 
 /** What a sentence says about the last day, in days from today. */
 const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|今晚|今夜|\btoday\b|\btonight\b|this evening|aujourd[’']hui|\bce soir\b|cette nuit|\bhoy\b|esta (?:noche|tarde)/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
 const noStairs = /(?:不用|不必|无需|無需|不需要|没有|沒有|免)(?:再)?(?:爬|走)?[楼樓]梯|no stairs|without (?:any )?stairs|sans escaliers?|pas d[’']escaliers?|sin escaleras/i, inFloors = /[一二两兩三四五六七八九十\d]\s?[楼樓](?![梯上下层層])/;
-const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|\bcheap(?:er|est)\b|(?:moins|plus) ch(?:er|ère)|más barat[ao]|\blowest\b/i;
+const compared = /更便宜|最便宜|更低|最低|便宜一|低一截|最[划劃]算|最[实實]惠|\bcheap(?:er|est)\b|(?:moins|plus) ch(?:er|ère)|(?:loyer|prix)[^.,;]{0,25} (?:moins|plus) (?:élevé|bas|avantageux|abordable)|más barat[ao]|(?:alquiler|precio)[^.,;]{0,25} más (?:baj|económic|asequible)|\blowest\b|\blower rent/i;
 /** A comparison of prices without a number in it cannot be checked, so it is only fine with both figures next to it. */
 export const comparesBlindly = (text: string) => compared.test(text) && sums(text).length < 2;
 const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
@@ -174,7 +174,7 @@ export function otherSchools(homes: Home[], place: Place) {
 /** Whether a sentence asks once more which school it is ("again"), or takes one next to a home for theirs ("wrong"). */
 export function doubtsSchool(text: string, place: Place, others: string[]): "again" | "wrong" | undefined {
   const low = plain(text), named = others.some(name => low.includes(plain(name))), there = low.includes(plain(place.name));
-  if (asking.test(text) ? schooling.test(text) && (named || there) : (named || schooling.test(text) && there) && /savoir si|vérifier si|whether|saber si|是否|[还還]是/i.test(text)) return "again";
+  if (asking.test(text) ? named || schooling.test(text) && there && /vraiment|\bbien\b|really|actually|realmente|de verdad|真的|[确確][实實]|是不是|是否/i.test(text) : (named || schooling.test(text) && there) && /savoir si|vérifier si|whether|saber si|是否|[还還]是/i.test(text)) return "again";
   return named && /^[\s"“«¿¡]*(?:yes|oui|sí|是的|[对對没沒][错錯]?[，,。]|就是)/i.test(text) ? "wrong" : undefined;
 }
 /**

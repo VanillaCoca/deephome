@@ -178,6 +178,7 @@ test("floors, last days and price comparisons are held against the home", () => 
   assert.ok(!says("Street 0 在一楼。")); assert.ok(says("Street 0 在地面以上第 1 层。")); assert.ok(!says("Street 0 不用爬楼梯。")); assert.ok(says("Street 1 不用爬楼梯。"));
   assert.ok(!says("Street 0 明天就截止申请。")); assert.ok(says("Street 1 明天就截止申请。")); assert.ok(says("Street 0 还有 4 天截止。"));
   for (const text of ["La candidature de Street 0 ferme ce soir.", "Street 0 今晚截止。", "Street 0 closes tonight.", "El plazo de Street 0 cierra esta noche."]) assert.ok(!says(text), text);
+  assert.ok(says("Street 0 租金8 000 kr，有电梯。")); assert.ok(!says("Street 0 租金8 500 kr。")); for (const text of ["Street 0 a le loyer le moins élevé du quartier.", "Street 0, le loyer le plus avantageux.", "Street 0 是最划算的。"]) assert.ok(!says(text), text);
   assert.ok(!says("Street 0 的租金更低。")); assert.ok(says("Street 0 更便宜，8 000 kr，Street 1 是 8 500 kr。"));
 });
 test("homes that are only for some households are named and not denied", async () => {
@@ -241,7 +242,18 @@ test("where their child goes to school is settled once they said it", async () =
   const others = otherSchools(town, place); assert.deepEqual(others, ["Viktor Rydbergs Skola"]);
   for (const text of ["Votre fille va-t-elle déjà à Viktor Rydbergs Skola, ou son école est-elle vraiment à KTH ?", "La vraie question est de savoir si l’école de votre fille est bien Viktor Rydbergs Skola, ou un établissement à KTH même."]) assert.equal(doubtsSchool(text, place, others), "again", text);
   assert.equal(doubtsSchool("Oui : Street 0 est à 210 mètres de Viktor Rydbergs Skola.", place, others), "wrong");
-  for (const text of ["Non, Viktor Rydbergs Skola est une autre école, celle de votre fille est à KTH.", "Combien de temps de trajet jusqu’à KTH serait acceptable ?", "Oui, avec 12 000 kr il y a plus de choix."]) assert.equal(doubtsSchool(text, place, others), undefined, text);
+  for (const text of ["Non, Viktor Rydbergs Skola est une autre école, celle de votre fille est à KTH.", "Combien de temps de trajet jusqu’à l’école à KTH serait acceptable ?", "Oui, avec 12 000 kr il y a plus de choix."]) assert.equal(doubtsSchool(text, place, others), undefined, text);
   const calls: any[] = [], r = await run("Et Street 0 ?", deps(fake([{ say: "Street 0 est calme. Votre fille va-t-elle à Viktor Rydbergs Skola ?", use: [["show", { answers: ["Oui", "Non"], homes: [{ id: "h0", why: "" }], learned: { daily: "École à KTH ou Viktor Rydbergs Skola", reason: "Séparation" } }]] }], calls), { load: async () => ({ market, homes: town }) }), { lang: "fr", brief: { ...startBrief(market), goTo: place }, history: [{ role: "user", text: "Ma fille va à l’école à KTH." }, { role: "assistant", text: "Bien." }] });
   assert.equal(r.text.trim(), "Street 0 est calme."); assert.equal(calls.length, 1); assert.deepEqual(r.advice!.answers, []); assert.deepEqual(r.advice!.profile, { reason: "Séparation" }); assert.match(calls[0].messages.at(-1).content, /<their_school>in KTH\. They said so themselves/);
+});
+test("cards without words wait, and the next round only speaks", async () => {
+  const calls: any[] = [], r = await run("feng shui", deps(fake([{ use: [["show", { homes: [{ id: "h5", why: "" }], answers: ["The street", "The neighbours"] }]] }, calm], calls)));
+  assert.equal(r.by, "model"); assert.equal(r.text, calm); assert.equal(calls.length, 2); assert.equal(calls[0].toolChoice, undefined); assert.deepEqual(calls[1].toolChoice, { type: "none" });
+  assert.deepEqual(calls[1].messages.slice(-2).map((m: any) => m.content[0].type), ["tool_use", "tool_result"]); assert.deepEqual(r.advice!.homes.map(h => h.id), ["h5"]); assert.equal(r.advice!.answers.length, 2);
+  const silent = await run("feng shui", deps(fake([{ use: [["show", { answers: ["The street"] }]] }, "Street 0 is calm."]))); assert.deepEqual(silent.advice?.answers ?? [], []);
+});
+test("somebody who asks about one home gets its card, and its last day in days from today", async () => {
+  const town = homes.map((h, i) => i === 4 ? { ...h, access: { kind: "queue", only: [], applyBy: "2026-12-24" } } : h) as unknown as Home[], calls: any[] = [];
+  const r = await run("How is Street 4?", deps(fake([{ say: calm, use: [["show", { homes: [{ id: "h5", why: "" }] }]] }], calls), { load: async () => ({ market, homes: town }) }));
+  assert.deepEqual(r.advice!.homes.map(h => h.id), ["h4", "h5"]); assert.match(calls[0].messages.at(-1).content, /"lastDayToApply":"in 2 days, on 2026-12-24, and not today"/);
 });

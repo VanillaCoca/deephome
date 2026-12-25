@@ -73,7 +73,7 @@ export const tools = [
   { name: "change_search", description: "Change the search so that it matches what you understood about the person. Returns the homes that fit now.", input_schema: { type: "object", additionalProperties: false, properties: list, required: ["changes"] } },
   { name: "what_if", description: "Try changes without making them, to compare. Returns the homes that would fit and the difference from now.", input_schema: { type: "object", additionalProperties: false, properties: list, required: ["changes"] } },
   {
-    name: "show", description: "Put things under your words, once, at the very end of your turn.",
+    name: "show", description: "Put cards and answers under the words you have just written in this same message, once, at the very end of your turn. Write the whole reply first: without words before it, this call is useless.",
     input_schema: {
       type: "object", additionalProperties: false, properties: {
         homes: { type: "array", maxItems: 3, description: "The homes you recommend in your words, best first (usually one or two). Only when you recommend.", items: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, why: { type: "string", description: "One short clause that says what the card does not show: which of their needs it serves and, if the facts show one, what speaks against it. No price, size or address, they stand on the card" } }, required: ["id", "why"] } },
@@ -93,7 +93,7 @@ const homeOf = (id: string, homes: Home[]) => homes.find(h => h.id === id);
 /** Whole days until a home closes, counted by the calendar of the place. Today is nought. */
 export function daysLeft(home: Home, market: Market, now = Date.now()) {
   if (!home.access.applyBy) return undefined; // the day until which we show a home is no deadline
-  const day = (at: number) => Date.parse(new Date(at).toLocaleDateString("en-CA", { timeZone: market.timeZone })) / 864e5; return day(closesAt(home, market)) - day(now);
+  const day = (at: number) => Date.parse(new Date(at).toLocaleDateString("en-CA", { timeZone: market.timeZone })) / 864e5; return day(closesAt(home, market) - 1) - day(now); // a day ends at midnight, which already is the next one
 }
 /** One home as facts in the language of the answer, so that names and numbers can be copied as they are. What the search asks for and the publisher does not say is named too: silence is not a yes. */
 export function factsAbout(ranked: Ranked, { market, homes }: MarketData, lang: Lang, now?: number, { search, short }: { search?: Brief; short?: boolean } = {}) {
@@ -105,7 +105,7 @@ export function factsAbout(ranked: Ranked, { market, homes }: MarketData, lang: 
   return {
     id: home.id, name: home.title, area: home.area, [home.tenure === "buy" ? "askingPrice" : "rent"]: home.price == null ? "not published" : money(home.price, market), perMonth: money(ranked.cost.total, market), perMonthIs: ranked.cost.parts.map(part => `${part.label} ${money(part.amount, market)}${part.id === "transit" ? " (our estimate, bought separately)" : ""}`),
     ...(home.tenure === "rent" && search?.budget && home.price != null && home.price + (home.fees ?? 0) <= search.budget.amount && ranked.cost.total > search.budget.amount ? { budget: `the rent is within their ${money(search.budget.amount, market)}, only our estimate of a transit pass takes perMonth over it` } : {}), facts: homeFacts(home, market, lang),
-    ...(has.length ? { has } : {}), ...(no.length ? { no } : {}), ...(silent.length ? { publisherDoesNotSay: silent } : {}), ...(up ? { stairs: up } : {}), given: [accessLabel(home, lang), ...last], ...(left != null ? { closesInDays: left } : {}), ...(access.kind !== "queue" ? {} : access.quick ? { waiting: `this home asks for little or no waiting${access.queueYears ? "; the years in given are what people had who got similar homes, not what this one asks" : ""}` } : access.queueYears ? {} : { waiting: "not published for this home, so nobody can say how long it takes" }), ...(limits?.length ? { incomeLimits: limits } : {}),
+    ...(has.length ? { has } : {}), ...(no.length ? { no } : {}), ...(silent.length ? { publisherDoesNotSay: silent } : {}), ...(up ? { stairs: up } : {}), given: [accessLabel(home, lang), ...last], ...(left != null && left >= 0 ? { lastDayToApply: left === 0 ? "today" : `in ${left} ${left === 1 ? "day" : "days"}, on ${access.applyBy}, and not today` } : {}), ...(access.kind !== "queue" ? {} : access.quick ? { waiting: `this home asks for little or no waiting${access.queueYears ? "; the years in given are what people had who got similar homes, not what this one asks" : ""}` } : access.queueYears ? {} : { waiting: "not published for this home, so nobody can say how long it takes" }), ...(limits?.length ? { incomeLimits: limits } : {}),
     ...(against ? { price: against } : {}), known: Object.fromEntries(known.map(r => [r.aim, r.fact])), ...(short ? {} : { ask: ranked.reasons.flatMap(r => r.ask ?? []).slice(0, 2) }),
   };
 }
@@ -188,15 +188,18 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   const byName = homes.filter(h => !known.has(h.title) && names(h)).sort((a, b) => talk.lastIndexOf(b.title) - talk.lastIndexOf(a.title));
   const earlier = [...onCards, ...byName].filter((h, i, all) => !shownNow.has(h.id) && all.findIndex(o => o.id === h.id) === i).slice(0, 4).flatMap(h => alone(h) ?? []);
   const flats = (r: Ranked) => { const { title } = homeOf(r.id, homes)!, n = homes.filter(h => h.title === title).length; return n > 1 && !known.has(title) ? { sameAddress: `${n} homes are listed at this address, so ask which one is meant` } : {}; };
-  const own = [...history.filter(h => h.role === "user").map(h => h.text), said].join("\n"), school = theirSchool(own, brief.goTo), others = school ? otherSchools(homes, school) : [], doubts = (text: string) => school && doubtsSchool(text, school, others); let dropped = false;
+  const own = [...history.filter(h => h.role === "user").map(h => h.text), said].join("\n"), school = theirSchool(own, brief.goTo), others = school ? otherSchools(homes, school) : [], doubts = (text: string) => school && doubtsSchool(text, school, others);
   const facts = { today: (now ?? new Date()).toLocaleDateString("en-CA", { timeZone: market.timeZone }), known_about_them: profile, ...(school ? { their_school: `in ${school.name}. They said so themselves, so it is settled. The schools named near these homes are other ones` } : {}), search: summaryOf(decision, data, lang, at), ...(earlier.length ? { homes_mentioned_before: earlier.map(r => ({ ...factsAbout(r, data, lang, at, { search: brief }), ...flats(r) })) } : {}), already_done: done, ...(before && before.brief.budget && done.length ? { what_that_did: whatChanged(before, decision, data) } : {}), not_placed_yet: missed, plain_facts: engine, ...(open ? { home_they_are_looking_at: factsAbout(open, data, lang, at, { search: brief }) } : {}) };
   // Everything it was given, home by home. What it says is held against this.
   const given = ledger(homes, lang, home => daysLeft(home, market, at)); for (const part of [facts, setting(data, lang), ...history.filter(h => h.role === "assistant").map(h => h.text)]) given.note(part);
-  given.heard(own); let again = false;
+  given.heard(own); let again = false, onlyWords = false, asked = false;
   const inside = (text: string) => text.replace(/[<>]/g, " "), past = history.slice(history.findIndex(h => h.role === "user")).slice(0, history.length);
   const messages: BedrockMessage[] = [...(history.some(h => h.role === "user") ? past : []).map(h => ({ role: h.role, content: inside(h.text) })), { role: "user", content: `${Object.entries(facts).map(([name, value]) => `<${name}>${typeof value === "string" ? value : JSON.stringify(value)}</${name}>`).join("\n")}\n<said>${inside(said)}</said>` }];
   const system: Block[] = [{ type: "text", text: persona }, { type: "text", text: setting(data, lang), cache_control: { type: "ephemeral" } }];
   const reading = given.reader(), fine = (text: string) => reading(text) && !isUnfair(text) && !doubts(text), fits = (text: string, home: Home) => given.reader(home)(text) && !isUnfair(text) && !comparesBlindly(text);
+
+  /** What the facts say for a home, when nobody found better words. */
+  const plainly = (id: string) => { const home = homeOf(id, homes); return ((home && alone(home))?.reasons ?? []).filter(r => r.basis !== "unknown").sort((a, b) => Number(brief.aims.some(x => x.said && x.id === b.aim)) - Number(brief.aims.some(x => x.said && x.id === a.aim))).slice(0, 2).map((r, i) => i ? lower(r.fact) : r.fact).join(lang.startsWith("zh") ? "，" : ", "); };
 
   if (signal?.aborted) stop.abort(); else signal?.addEventListener("abort", leave, { once: true });
   try {
@@ -204,10 +207,10 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
       // In the first round words can turn out to be a mere "let me look" before a tool, so they wait until that is clear. After a tool has answered they are the reply, and each sentence goes out as soon as it stands.
       const cut = sentences(), left: string[] = []; let message: Extract<Piece, { type: "message" }> | undefined, staged: string[] = [], flushing = round > 0, discard = false; const before = told.length;
       const emit = function* (parts: string[]): Generator<ChatEvent> {
-        for (const part of parts) { const text = unmarked(part); if (!text.trim() || told.length + text.length > LONGEST) continue; if (doubts(text) === "again") { dropped = true; continue; } if (!fine(text)) left.push(text.trim()); if (left.length && !again) return; if (left.at(-1) === text.trim()) continue; const lead = told && !/\s$/.test(told) && !/^[\u3000-\u9fff“「]/.test(text) && !/[。！？」”]$/.test(told) ? " " : "", delta = lead + typeset(text, lang); told += delta; yield { type: "text", delta }; }
+        for (const part of parts) { const text = unmarked(part); if (!text.trim() || told.length + text.length > LONGEST) continue; if (doubts(text) === "again") { if (process.env.VERCEL_ENV !== "production") console.warn("adviser did not ask again", text); continue; } if (!fine(text)) left.push(text.trim()); if (left.length && !again) return; if (left.at(-1) === text.trim()) continue; const lead = told && !/\s$/.test(told) && !/^[\u3000-\u9fff“「]/.test(text) && !/[。！？」”]$/.test(told) ? " " : "", delta = lead + typeset(text, lang); told += delta; yield { type: "text", delta }; }
       };
       try {
-        for await (const piece of chat({ system, messages, tools, maxTokens: 1500 }, stop.signal)) {
+        for await (const piece of chat({ system, messages, tools, maxTokens: 1500, ...(onlyWords ? { toolChoice: { type: "none" as const } } : {}) }, stop.signal)) {
           if (piece.type === "text") {
             const ready = cut.push(piece.text);
             if (flushing) yield* emit(ready); else if (!discard) staged.push(...ready);
@@ -227,14 +230,17 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
       if (!searchTool && !discard) { yield* emit([...staged, ...rest]); staged = []; }
       if (shown) {
         // Any home whose facts it was given can have a card.
-        const there = new Map(homes.filter(h => given.seen.has(h.id)).map(h => [h.id, alone(h)]));
-        advice = adviceFrom(shown.input, homes.filter(h => there.has(h.id)), fits, lang, id => (there.get(id)?.reasons ?? []).filter(r => r.basis !== "unknown").sort((a, b) => Number(brief.aims.some(x => x.said && x.id === b.aim)) - Number(brief.aims.some(x => x.said && x.id === a.aim))).slice(0, 2).map((r, i) => i ? lower(r.fact) : r.fact).join(lang.startsWith("zh") ? "，" : ", "));
+        advice = adviceFrom(shown.input, homes.filter(h => given.seen.has(h.id)), fits, lang, plainly);
       }
       if (left.length && process.env.VERCEL_ENV !== "production") console.warn("adviser left out", left);
+      if (!told.trim() && !searchTool && process.env.VERCEL_ENV !== "production") console.warn("adviser without words", message.stop, JSON.stringify(message.content).slice(0, 1500));
       if (!searchTool) {
+        // Cards without words: they wait, and the next round has nothing to do but speak. That is quicker than a whole new reply, and it cannot be silent again.
+        if (shown && !told.trim() && !left.length && !asked) { asked = onlyWords = true; messages.push({ role: "assistant", content: uses }, { role: "user", content: uses.map(use => ({ type: "tool_result", tool_use_id: use.id, content: "These cards wait, but the person has not read a word yet. Write your whole reply to them now, as plain text: the answer first, then the home on the first card and why it suits them, and what speaks against it." })) }); continue; }
+        onlyWords = false;
         // Done, unless a sentence did not hold or there were no words at all. What came after such a sentence leans on it, so the reply stopped there. It is finished once more, by somebody who hears why.
         const seen = told.slice(before).trim(); if (again || told.trim() && !left.length) break; again = true; shownBefore = advice; advice = undefined;
-        messages.push({ role: "assistant", content: [{ type: "text", text: seen || "…" }] }, { role: "user", content: `${left.length ? `This sentence was held back, because it holds a number, an amount or a name that is not in the facts or belongs to another home, or says something the facts do not say, about a waiting time, where the homes are or which school is theirs: "${left[0]}"` : "There were no words for the person."} ${seen ? "The person has read your words above it. Go on right after them in one to three sentences that stand on their own, and do not repeat them." : "The person has seen nothing yet. Write the whole reply."} Use facts only, and call show after your words.` });
+        messages.push({ role: "assistant", content: [{ type: "text", text: seen || "…" }] }, { role: "user", content: `${left.length ? `This sentence was held back, because it holds a number, an amount or a name that is not in the facts or belongs to another home, or says something the facts do not say, about a last day, a waiting time, where the homes are or which school is theirs: "${left[0]}"` : "There were no words for the person."} ${seen ? "The person has read your words above it. Go on right after them in one to three sentences that stand on their own, and do not repeat them." : "The person has seen nothing yet. Write the whole reply."} Use facts only, and call show after your words.` });
         continue;
       }
       const results: Block[] = [];
@@ -254,7 +260,11 @@ export async function* advise({ said, lang, data, brief, done, missed, engine, h
   if (!told.trim()) return false;
   advice ??= shownBefore;
   // Answers belong to a question that was asked, and a doubt that was left out must not come back as something known about them.
-  if (advice && school) advice = { ...advice, answers: dropped && !/[?？]/.test(told) ? [] : advice.answers, profile: Object.fromEntries(Object.entries(advice.profile).filter(([, line]) => !others.some(name => line.includes(name)))) };
+  if (advice && !/[?？]/.test(told)) advice = { ...advice, answers: [] };
+  // Somebody who names a home wants to see that one.
+  const wanted = [...onCards, ...byName].filter(h => said.replace(/\s+/g, " ").includes(h.title.replace(/\s+/g, " ")) && (known.has(h.title) || homes.filter(o => o.title === h.title).length === 1))[0];
+  if (advice && wanted && !advice.homes.some(h => h.id === wanted.id)) advice = { ...advice, homes: [{ id: wanted.id, why: typeset(plainly(wanted.id), lang) }, ...advice.homes].slice(0, 3) };
+  if (advice && school) advice = { ...advice, profile: Object.fromEntries(Object.entries(advice.profile).filter(([, line]) => !others.some(name => line.includes(name)))) };
   if (advice && (advice.homes.length || advice.answers.length || Object.keys(advice.profile).length)) yield { type: "advice", ...advice };
   return true;
 }

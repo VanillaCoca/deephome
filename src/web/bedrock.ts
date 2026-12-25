@@ -17,6 +17,8 @@ export interface BedrockChatInput {
   system?: string | Block[];
   maxTokens?: number;
   tools?: object[]; // Anthropic tools 定义（用于工具调用）
+  /** `{ type: "none" }` asks for words only. */
+  toolChoice?: { type: "auto" | "none" };
 }
 /** What arrives while the model writes: pieces of text, a tool starting, and at the end the whole message, to be sent back as it is. */
 export type Piece = { type: "text"; text: string } | { type: "tool"; name: string } | { type: "message"; content: Block[]; stop: string | null; usage?: Record<string, number> };
@@ -27,7 +29,7 @@ function requestOf(input: BedrockChatInput) {
   return {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ anthropic_version: "bedrock-2023-05-31", max_tokens: input.maxTokens ?? 1024, messages: input.messages, ...(input.system ? { system: input.system } : {}), ...(input.tools ? { tools: input.tools } : {}) }),
+    body: JSON.stringify({ anthropic_version: "bedrock-2023-05-31", max_tokens: input.maxTokens ?? 1024, messages: input.messages, ...(input.system ? { system: input.system } : {}), ...(input.tools ? { tools: input.tools } : {}), ...(input.toolChoice ? { tool_choice: input.toolChoice } : {}) }),
   };
 }
 // 返回 Anthropic 原始响应：{ id, content:[...], stop_reason, usage, ... }
