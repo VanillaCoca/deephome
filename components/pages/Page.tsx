@@ -6,7 +6,7 @@ import { cx } from "@/utils/cx";
 import { PageHeader } from "./PageHeader";
 import { PageLink, Title } from "./parts";
 
-const SITE = "https://deephome-website.vercel.app";
+const SITE = "https://deephome.ca";
 const small = "rounded-sm underline-offset-3 outline-none transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2";
 
 /** The quiet frame round every page that is not the search. */
