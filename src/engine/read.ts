@@ -9,7 +9,7 @@ import { hasChinese } from "../i18n/chinese";
 import { and, lower, quoted, spaced } from "../i18n/say";
 import { insisted, windows } from "./advise";
 import { apply } from "./brief";
-import { costOf, mustLabel } from "./decide";
+import { costOf, factsOf, mustLabel, search } from "./decide";
 import { factAsked } from "./facts";
 import { income, incomeAfter, incomeOf, incomeYearly, statesIncome, unfair } from "./fair";
 import { aimIds, aimLabel, knowledge, metresBetween } from "./knowledge";
@@ -169,6 +169,14 @@ const way = `\\bhow (?:far|long|many (?:minutes|stops|stations))\\b|\\b(?:combie
 const asksWay = new RegExp(way), wayAsked = new RegExp(`(?<=^|[${apart_}])(?!${part_}(?:queue|wait|lease|contract|attente|bail|espera|cola|contrato|stay|rester|quedar|排|等|租|住|合同))(?= *${P} *,|${part_}${P})(?: *${P} *, *)?${part_}(?:${way})${part_}`, "g");
 /** The end of the way, "how long to KTH?", is somewhere they go. */
 const wayTo = new RegExp(`(?:\\b(?:to|till|a|au|hasta)|到|去|离|距离?) *(?:(?:the|la|le|l) )?${P}|\\b(?:far(?: away)?|close|near|loin|lejos|pres|proche|cerca) (?:(?:from|to|of|de|d|du|des|a) )?(?:(?:the|la|le|l) )?${P}`);
+/** "Is Brooklyn cheaper?" and "are homes in Kista quieter?" ask about a place, and nobody wants to live only there for it. "Do you have something cheaper in Kista?" does. */
+const run_ = `(?:[^${apart_}]|(?<=${P} *)[,，、] *(?=(?:(?:and|et|y) )?(?:(?:the|le|la|el) )?${P}))*`, seeking = "(?:which|quel(?:le)?s?|cual(?:es)?|find|show|looking|get|have|give|possible|available|any|anything|something|trouv\\w*|avez|auriez|quelque chose|encontr\\w*|hay|algo|tienes|teneis)";
+const like = "(?:(?!(?:under|over|after|never|either|other|rather|ever|number|water|winter|summer|river|her)\\b)\\w+er|cheap|expensive|pricey|quiet|calm|noisy|loud|nice|good|worse|affordable|central|lively|green|pretty|close|near|far|boring|popular|(?:plus|moins|mas|menos|tres|trop|muy) \\w+|cheres?|calmes?|tranquil\\w*|bruyant\\w*|proche|sympa|bien|mieux|barat[oa]s?|car[oa]s?|ruidos[oa]s?|cerca|lejos|mejor|centric[oa])", likeZh = "(?:便宜|贵|安静|吵|近|远|方便|舒服|热闹|好|大|小|新)";
+const placeAsked = new RegExp(`(?<=^[\\s¿¡]*|[${apart_}][\\s¿¡]*)(?:(?:and|but|so|y|et|pero|mais|also|then) )*(?!${run_}\\b${seeking}\\b)(?:`
+  + `(?:is|are|isnt|arent|would|(?:est(?! ce que)|sont|serait|es|son|seria)(?=[^.!?]*\\?)) (?!there\\b|you\\b|i\\b|we\\b)(?=${run_}${P})${run_}\\b${like}\\b${run_}`
+  + `|${run_}${P}${run_}(?<!\\b(?:that|which|who|qui|que) )\\b(?:is|are|est|sont|es|son|esta|estan)(?: \\w+){0,3}? ${like}\\b${run_}(?=[^.!?]*\\?)`
+  + `|(?!${run_}(?:有|找|给我|想|推荐|看看|以内|哪))${run_}${P} *(?:那边|那儿|那里|这边|附近|一带)?(?:的?(?:房子|房租|租金|价格))?(?:真的|是不是|会不会|是否|到底|其实|都|也|比较|更|会|很|算|挺)*${likeZh}(?:一?点|一?些)?(?:的)?(?:吗|嘛|么|呢|(?= *[?？])|(?<=(?:是不是|会不会|是否)[^${apart_}]{0,8})))`, "g"), asksPlace = new RegExp(placeAsked.source);
+const showMe = /\b(?:show|give|find|pick|recommend|suggest|montre\w*|propose\w*|trouve\w*|ensena\w*|ensename|muestra\w*|dame|recomiend\w*)\b|\bwhich (?:one|homes?|flats?)\b|给我看|看看|有哪|哪一?[间套]|推荐/;
 /** "You said Brooklyn was cheaper" repeats, up to where they go on: "so show me Queens". */
 const youSaid = new RegExp(`(?<=^[\\s¿¡]*|[${apart_}] *)(?:(?:but|so|and|wait|well|ok|hey|mais|et|alors|pero|y|entonces|但是?|可是|那|可) *)*(?:\\b(?:(?:earlier|before|just now) )?(?:did(?:nt)? you (?:just |not )?(?:say|tell (?:me|us)|mention)|you (?:(?:just|also|already|even|had|have|ve) )*(?:said|told (?:me|us)|mentioned|claimed)|(?:vous|tu) (?:(?:m|me|nous|n|ne) )*(?:avez|aviez|as|avais) (?:(?:pas|deja|bien) )*(?:dit|parle|mentionne)|vous disiez|tu disais|(?:(?:no|me|nos|ya|antes) )*(?:dijiste|decias|mencionaste|comentaste|(?:has|habias) (?:dicho|mencionado|comentado))|du (?:sa|sade|namnde))\\b|[你您](?:刚刚|刚才|刚|之前|前面|上次|不是|明明|都|也|还|已经)*(?:说|讲|提到|告诉我)(?:过|了)?(?![的得]))`
   + `(?:(?![,，]? *(?:\\b(?:so|but|then|donc|mais|alors|pero|entonces|asi que|men)\\b|所以|那就|那我|那么|但是?|不过|可是)|[,，] *(?:\\b(?:i|we|je|j|nous|quiero|queremos|show)\\b|我|给))(?:[^.!?。！？;；]|\\.(?=\\d)))*`, "g");
@@ -182,11 +190,23 @@ export const asksWhy = (text: string) => curious.test(understood(text));
 const picking = /\b(?:recommend(?:ation)?s?|suggest(?:ion)?s?|just show me|surprise me|which (?:one|home|flat|apartment) (?:would|should|do|is)|what would you (?:pick|choose|take)|recommande[rz]?|conseille[rz]?|laquelle|lequel|recomien\w*|recomenda\w*|aconsej\w*|cual (?:elegirias|me)|rekommendera\w*)\b|推荐|帮我(?:选|挑)|哪一?[套间个](?:最|比较|更)?(?:好|合适|适合)|直接(?:给|看|说|推|选|告诉)|随便(?:来|看|推)/;
 export const asksPick = (text: string) => picking.test(plain(text));
 /** "Would you pay for three rooms or take a cheaper two?" weighs two ways and wishes for neither. */
-const torn = /(?:\bif you were (?:us|me|in (?:our|my) (?:place|shoes)),? *)?\b(?:would you (?:rather|pay|take|pick|choose|go|get|prefer|recommend)|should (?:i|we)|is it better|(?:(?:vous|tu) )?(?:prendri|choisiri|feri|paieri|conseilleri)(?:ez|as|ais)|dois je|devrais je|devrions nous|vaut il mieux|(?:cog|eleg|escog|tom|pag|prefer)[aei]rias|deberi(?:a|amos))\b[^.!?;]*\bor\b[^.!?;]*|(?:[你您](?:会|觉得)?|是|该)(?:选|租|要|住|挑|推荐)[^。！？?!;；]{1,20}还是[^。！？?!;；]*/;
+const torn = /(?:\bif you were (?:us|me|in (?:our|my) (?:place|shoes)),? *)?\b(?:would you (?:rather|pay|take|pick|choose|go|get|prefer|recommend)|do you recommend|should (?:i|we)|is it better|(?:(?:vous|tu) )?(?:prendri|choisiri|feri|paieri|conseilleri)(?:ez|as|ais)|dois je|devrais je|devrions nous|vaut il mieux|(?:cog|eleg|escog|tom|pag|prefer)[aei]rias|deberi(?:a|amos))\b[^.!?;]*\bor\b[^.!?;]*|(?:[你您](?:会|觉得)?|是|该)(?:选|租|要|住|挑|推荐)[^。！？?!;；]{1,20}还是[^。！？?!;；]*/;
 /** "Is a cheaper one better?" and "are the cheaper ones noisier?": what stands before and after the word. */
 const weighed = [/(?:^|[,;.!?] *|\b(?:and|so|but|ok|then) )(?:(?:is|are|would|will) (?!there\b|it that\b|you\b|i\b|we\b)|should (?:i|we)\b|would you (?:rather|pay|take|pick|choose|go|prefer|recommend)\b)(?:(?!\bbut\b)[^,.!?;])*$/, /^(?: \w+){0,2} than (?!th(?:is|at|ese|ose)\b|the (?:last|first|one)|\d)|^的?[^,，。!！?？]{0,6}(?:会(?!有)|更|比较)[^,，。]{1,10}(?:吗|[?？])/];
 /** Somebody they leave: "separating from", then the person, or the person, then "and I are getting divorced". */
 const parting = [/\b(?:leav(?:e|ing)|left|quitt\w+) $/, /\b(?:separ\w*|divor[cs]\w*|brok\w+|break\w*|split\w*|romp\w*|roto|dej\w+|part(?:ed|ing)|slut|skil\w+) (?:(?:up|ways|from|of|at|off|it|fran) ){0,2}$/, /^ *(?:(?:and|i|me|we|are|am|is|have|has|ve|just|recently|getting|going|through|a|to|nos|hemos|vi) )*(?:divor[cs]|separ|split|broke|rompu|roto|skil)|^(?:最近|刚刚?|已经|要|正在|准备|快)*(?:分手|离婚|分开|分居)/];
+
+/* ---------------------------------------------------------------- figures in questions */
+
+/** Words next to a figure that make it a wish, also in a question: raising, searching and limiting. */
+const reaching = /\b(?:up to|under|below|at (?:most|least)|max(?:imum)?|minimum|hogst|within|no more than|less than|(?:what|how) about|what if|if (?:i|we)|rais\w+|increas\w+|go(?:ing)? (?:up |down )?to|stretch\w*|lower\w*|drop(?:ping)? to|make it|find|show|looking for|search\w*|want|(?<!\bdo (?:i|we) )need|would like|there (?:is|are)|(?:is|are) there|any(?:thing|one|where)?|something|(?:you|ones?|i|we) (?:\w+ )?(?:have|get)|get (?:me|us)|(?:can|could|would|may) (?:i|we) (?:\w+ )?(?:pay|afford|spend|go|be|get|reach)|can pay|afford|possible|posible|realis\w+|doable|feasible|ok(?:ay)?|budget|avez|auriez|propos\w+|trouv\w+|mont(?:e|er|ais|ait|ons)|pass(?:e|er|ais|ait|ons)|sub(?:o|e|a|ir|imos|iera)|lleg\w+|tienes|teneis|encuentr\w+|finns|hitta\w*)\b|\b(?:and|y|et|och) (?:(?:at|to|with|for|if|by|within|a) )+$|以[内下上]|之内|最[多高低]|至少|不超过|起码|(?:拉|提高?|加|涨|升|降|调|改|换|放宽|增加)[到成]|预算|找|搜|有没有|有(?:吗|么|嘛|没|什么|哪|啥)|有(?!包|含)[^,，。?？]{1,10}(?:吗|么|嘛)|能(?:租|付|出|接受|看)|租[到得]|的有|给我|推荐|行吗|行不行|可以|可能|现实|想|我们?要|看看/;
+/** Words that ask what a figure is. */
+const explaining = /\b(?:is|are|was|were|does|do|did|be|inclu\w*|cover\w*|mean\w*|comes?|compren\w*|vien\w*|quoi|what|why|where|how|which|comment|como|cual|that)\b|[是含包贵]|怎么|什么|哪/;
+/** "The 54 minutes", "ces 11 509 kr", "这 1020": a figure they were shown. */
+const pointing = /(?<!\b(?:to|at|under|within|about|around|for|with|than) )\b(?:the|this|that|these|those|ces?|es[oa]s?|est[oa]s?) $|(?:这(?:个|些|是)?|那(?:个|些)) *$/;
+const enough_ = /\b(?:enough|assez|suffi\w*|basta\w*|alcanz\w*)\b|够/, enoughAfter = /^ *(?:(?:be|is|are|really|still) )*(?:enough|assez|suffi\w*|basta\w*|alcanz\w*)\b|^ *(?:还|也)?够/;
+/** A question without its mark. */
+const openly: Partial<Record<Tongue, RegExp>> = { en: /^\s*(?:(?:and|but|so) )*(?:(?:what|why|where|how|which)(?:s| (?:is|are|does|do|did|comes?))|does|did|is|are)\b/, fr: /\b(?:quoi|comment|d ou)\b/, es: /\b(?:de donde|por que)\b/, zh: /吗(?:$|[ ,，])|怎么(?:算|来)|(?:是|含|包括)什么/ };
 
 /* ---------------------------------------------------------------- features */
 
@@ -321,13 +341,13 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
 
   /* where */
   /** A place that only comes up moves nothing: my parents live there, how far is it. */
-  const comesUp = (text: string, at: number) => { const left = text.slice(Math.max(0, at - 80), at), start = Math.max(...[...apart_].map(c => left.lastIndexOf(c))) + 1; return others.test(left) || atOnce.test(left) || asksWay.test(left.slice(start) + text.slice(at).split(new RegExp(`[${apart_}]`))[0]); };
+  const comesUp = (text: string, at: number, name: string) => { const left = text.slice(Math.max(0, at - 80), at), start = Math.max(...[...".!?。！？;；"].map(c => left.lastIndexOf(c))) + 1, asked = left.slice(start) + String.fromCharCode(FIRST) + /^[^.!?。！？;；]*[?？]?/.exec(text.slice(at + name.length))![0]; return others.test(left) || atOnce.test(left) || asksWay.test(asked) || asksPlace.test(asked); };
   const from = /(?:\b(?:from|fran|de|desde|depuis)|来自|从)\s*$/, found: Mention[] = [], letter = (mention: Mention) => { found.push(mention); return String.fromCharCode(FIRST + found.length - 1); };
   // "Uppsala University" is one name, so it is read before the city in it.
   for (const other of [...markets].sort((a, b) => Number(b.id === market.id) - Number(a.id === market.id))) {
     const { by, long } = placesOf(other, other.id === market.id ? homes : undefined);
     if (long) t = t.reword(long, match => {
-      if (other.id !== place.id) { if (place.id !== market.id || comesUp(t.text, match.index!)) return match[0]; moveTo(other); }
+      if (other.id !== place.id) { if (place.id !== market.id || comesUp(t.text, match.index!, match[0])) return match[0]; moveTo(other); }
       return letter(by.get(match[0])!);
     });
   }
@@ -336,7 +356,7 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     take(`(?:${pattern})(?:市|的)?`, match => {
       if (from.test(text.slice(0, match.index)) || other.id === place.id || place.id !== market.id) return;
       if (pattern !== cityPattern(other) && other.country === place.country) return;
-      if (comesUp(text, match.index!)) return false;
+      if (comesUp(text, match.index!, match[0])) return false;
       moveTo(other);
     });
   }
@@ -353,6 +373,9 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     const here = match[0].match(new RegExp(P, "g")); if (!here) return false;
     const to = here.length === 1 && wayTo.test(match[0]) ? asPlace(at(here[0])) : undefined; if (!to || now.goTo) return false; goTo(to, words, .7);
   });
+  const askedOf: { names: string[]; said: string; ranges: Range[] }[] = [];
+  t = t.take(placeAsked, (match, ranges) => { askedOf.push({ names: [...match[0].matchAll(new RegExp(P, "g"))].map(m => at(m[0])).filter(m => m.area).map(m => m.home ?? m.name), said: said(ranges), ranges }); });
+  const shown = askedOf.length > 0 && showMe.test(t.text);
   {
     // Where friends live, or where they themselves live now, is a story. It is somewhere they go when they want to be near or come often, unless their work is known.
     const line = t.text, often = nearThem.test(line), stays = staying.test(line), marks: { at: number; from: number; end: number; go: boolean }[] = [];
@@ -374,6 +397,19 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
   const two = /\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b.*\bi (?:earn|make)\b|\bi (?:earn|make)\b.*\b(?:wife|husband|partner|girlfriend|boyfriend|she|he)\b|我(?:赚|挣|月入|年入|收入|月薪|年薪|工资).*(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友)|(?:她|他|老婆|老公|妻子|丈夫|太太|先生|女朋友|男朋友|女友|男友).*我(?:赚|挣|月入|年入|收入|月薪|年薪|工资)/.test(t.text); // two people of one household who earn
   for (const [pattern, words] of limits) t = t.reword(pattern, words);
   for (const [pattern, count] of clock) t = t.reword(pattern, m => count(m) + (zh ? "分钟" : " min"));
+  if (!statesIncome(text)) {
+    // "What is the 1,817 for?" and "is 34 m² enough?" ask about a home they were shown. "What about 1,600?" and "within 30 minutes?" are wishes.
+    const line = t.text, own = `${small}\\s*(?:min(?:ute[sr]?|uter|s)?\\b|分钟|m2|sqm|kvm|square met(?:er|re)s?|metres? carres?|平方米|平米|平方|平|坪|sq\\.? ?ft|years?\\b|ans?\\b|annees?\\b|anos?\\b|年|(?:bed ?rooms?|rooms?|pieces?)\\b|个?房间?|室|居室?)`, asked: [number, number][] = [];
+    for (const m of line.matchAll(new RegExp(`(?<![\\d.,\\w])(?:(${own})|(?:(?:${unit})\\s*)?(${amount})${notMoney}\\s*(?:k\\b|tusen\\b|thousand\\b|mille\\b|${unit})?${per}(?!\\s*(?:people|persons?|personnes|personas|个?人|口)))`, "g"))) {
+      if (m[2] && (numberOf(m[2]) ?? 0) < 100 && !new RegExp(`k\\b|${unit}`).test(m[0])) continue;
+      const end = m.index! + m[0].length, stop = /[!?。！？;；\n]|\.(?!\d)/g, from = [...line.slice(0, m.index).matchAll(stop)].reduce((_, s) => s.index! + 1, 0), next = stop.exec(line.slice(end)), to = next ? end + next.index : line.length;
+      const left = line.slice(from, m.index), right = line.slice(end, to), money = Boolean(m[2]);
+      if (!/[?？]/.test(line[to] ?? "") && !openly[tongue]?.test(line.slice(from, to))) continue;
+      const enough = (money ? enough_ : enoughAfter).test(right), shown = pointing.test(left) || enough && !money || tongue !== "en" && /\bis (?:\w+ )?within $/.test(left);
+      if (shown || !(enough || /enough for (?:an? )?$/.test(left) || /^ *的?呢/.test(right) || reaching.test(left) || reaching.test(right)) && (explaining.test(left + "|" + right) || !/[\p{L}\d\ue100-\ue1ff]/u.test(left + right))) asked.push([m.index!, end]);
+    }
+    for (const [from, to] of asked.reverse()) { lost.push(t.ranges(from, to)); t = t.cut(from, to); }
+  }
   // "Start over" clears the search when it stands at the front. After a story it is about a life: "just divorced, I want to start over".
   take(/\b(?:start (?:over|again|fresh)|reset(?: everything)?|clear (?:everything|all)|new search|borja om|recommencer)\b|重新开始|从头(?:开始|来)|重来|清空|全部清除/, match => {
     if (match.index! > (zh ? 4 : 18)) return false;
@@ -647,7 +683,7 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
     const base = spent != null ? Math.min(spent, current ?? Infinity) : current;
     if (base) budget(nice(base * .9), words); else aim("value", .8, words);
   };
-  take(/\b(?:(?:a (?:bit|little) |much |something |anything |even )?(?:cheaper|less expensive|billigare|moins cher|halvempi)(?: (?:ones?|options?|please|than this(?: one)?))?|(?:thats |its |this (?:one )?is |way |much |still )?(?:too|so) (?:expensive|pricey|much(?: money)?)|(?:too )?expensive|for dyrt?|trop cher|cant afford (?:it|this|that)|(?:cant|cannot|can not) (?:pay|spend|afford) (?:that|so|as|this) much|over (?:my |our )?budget|(?:lower|reduce|decrease) (?:the |my )?(?:budget|price|rent))\b|(?:再|更|稍微)?便宜(?:一?点儿?|一?些)(?:的)?|更便宜(?:的)?|(?:这(?:个|套)?)?(?:还是)?(?:太|有点|有些)贵(?:了)?|贵了|超(?:出)?预算(?:了)?|(?:预算)?(?:降|低)一?点/, (m, words) => /cheap|less exp|billig|moins|halvem|便宜/.test(m[0]) && (weighed[0].test(t.text.slice(0, m.index)) || weighed[1].test(t.text.slice(m.index! + m[0].length))) ? false : less(words));
+  take(/\b(?:(?:a (?:bit|little) |much |something |anything |even )?(?:cheaper|less expensive|billigare|moins cher|halvempi)(?: (?:ones?|options?|please|than this(?: one)?))?|(?:thats |its |this (?:one )?is |way |much |still )?(?:too|so) (?:expensive|pricey|much(?: money)?)|(?:too )?expensive|for dyrt?|trop cher|cant afford (?:it|this|that)|(?:cant|cannot|can not) (?:pay|spend|afford) (?:that|so|as|this) much|over (?:my |our )?budget|(?:lower|reduce|decrease) (?:the |my )?(?:budget|price|rent))\b|(?:再|更|稍微)?便宜(?:一?点儿?|一?些)(?:的)?|更便宜(?:的)?|(?:这(?:个|套)?)?(?:还是)?(?:太|有点|有些)贵(?:了)?|贵了|超(?:出)?预算(?:了)?|(?:预算)?(?:降|低)一?点/, (m, words) => /cheap|less exp|billig|moins|halvem|便宜/.test(m[0]) && (weighed[0].test(t.text.slice(0, m.index)) || weighed[1].test(t.text.slice(m.index! + m[0].length))) || tongue === "en" && weighed[0].test(t.text.slice(0, m.index)) ? false : less(words));
   take(/\b(?:(?:i |we )?(?:can|could) (?:pay|spend|go|afford|stretch)(?: (?:a )?(?:bit|little))?(?: (?:more|higher|further|up))|(?:can |could )?stretch(?: it)?(?: a (?:bit|little))?|(?:raise|increase|up) (?:the |my |our )?budget(?: a (?:bit|little))?|spend (?:a (?:bit|little) )?more|hoj budgeten)\b|(?:把)?预算(?:可以)?(?:再)?(?:高|加|多|拉高|调高|提高|增加|放宽)(?:一?点|一?些)?|(?:拉高|调高|提高|增加|放宽)(?:一?点|一?些)?预算|(?:贵|多花)(?:一?点|一?些)(?:也|都)?(?:行|可以|没关系)|可以(?:再)?(?:多花|多付|贵|多|加|高)(?:一?点|一?些)/, (_, words, { how }) => { if (how === "no") return; if (!now.budget) return false; budget(nice(now.budget.amount * 1.1), words); });
 
   /* this home, and more or less of what is already there */
@@ -690,10 +726,18 @@ function readIn(text: string, { brief, market, markets, about, homes, lang: page
       return;
     }
     const manners = how === "no" ? "plain" : how, weight = comparative ? Math.min(1, old!.weight + .2) : WEIGHT[manners];
+    // "Which one is quiet at night?" asks for what they already want, and does not make it matter less.
+    if (manners === "plain" && old && old.weight >= weight && /^[^.!?。！？]*[?？]/.test(t.text.slice(match.index! + match[0].length))) return;
     const standIn = id === "light" && windows.test(match[0]), literal = standIn && (insisted(words) || (how === "plain" && /^\s*(?:no|nej|non|不|不是)\s*[,，]/.test(t.text) && old != null && windows.test(normalize(old.said))));
     aim(id, literal ? 1 : weight, words, literal ? "literal" : cue.mode);
     if (id === "pets") add({ do: "must", must: { key: "feature", feature: "pets", want: true, said: words } });
   });
+
+  // "Is the Bronx cheaper? Show me one." Homes there are shown when some fit. With none it stays a question.
+  for (const { names, said, ranges } of askedOf) {
+    const there: Change = { do: "must", must: { key: "area", names, said } };
+    if (shown && names.length && homes && place.id === market.id && search(factsOf(homes, market), apply(now, [there]), Date.now()).order.length) add(there); else lost.push(ranges);
+  }
 
   /* what is left */
   for (const words of rest(t.text, tongue)) {

@@ -7,7 +7,7 @@ import { apply, decide, read, speak } from "../engine";
 import { isUnfair, statesIncome } from "../engine/fair";
 import type { Brief, ChatEvent, Decision, Home, Market } from "../engine/types";
 import type { Lang, Say } from "../i18n";
-import { advise, profileFrom, type Chat } from "./adviser";
+import { advise, profileFrom, type Chat, type Said } from "./adviser";
 import { briefFrom, type MarketData } from "./checks";
 
 export type { Chat, MarketData };
@@ -47,7 +47,7 @@ export function allowed(person: string, now = Date.now()) {
 
 const text = (value: unknown, most: number) => typeof value === "string" ? value.slice(0, most) : "";
 /** The last turns, as far as the model may see them. */
-const pastOf = (raw: unknown) => (Array.isArray(raw) ? raw : []).slice(-12).flatMap((h: any): { role: "user" | "assistant"; text: string }[] => { const said = text(h?.text, 900).trim(); return said && !statesIncome(said) && !(h.role !== "assistant" && isUnfair(said)) ? [{ role: h.role === "assistant" ? "assistant" : "user", text: said }] : []; });
+const pastOf = (raw: unknown) => (Array.isArray(raw) ? raw : []).slice(-12).flatMap((h: any): Said[] => { const said = text(h?.text, 900).trim(); return said && !statesIncome(said) && !(h.role !== "assistant" && isUnfair(said)) ? [{ role: h.role === "assistant" ? "assistant" : "user", text: said, ...(h.role === "assistant" && Array.isArray(h.homes) ? { homes: h.homes.slice(0, 3).map((id: unknown) => text(id, 120)) } : {}) }] : []; });
 
 export async function* converse(body: { text: string; lang?: Lang; brief?: unknown; about?: unknown; history?: unknown; profile?: unknown }, deps: Deps): AsyncGenerator<ChatEvent> {
   const page = body.lang ?? "en", markets = await deps.markets(), asked = (body.brief as Brief | undefined)?.market, first = markets.find(m => m.id === asked) ?? markets[0];

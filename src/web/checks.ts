@@ -84,6 +84,7 @@ export function changesFrom(raw: any, { market, homes }: MarketData): Change[] {
 const rooms = /房|室|居|bed|rooms?\b|pièces?|chambres?|habitacion|dormitorio|cuartos?/giu;
 const counted: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, second: 2, third: 3, fourth: 4, deuxième: 2, troisième: 3, segundo: 2, segunda: 2, tercer: 3, tercera: 3 };
 const pieces = (text: string) => [...text.normalize("NFKC").toLowerCase().matchAll(/[\u3400-\u9fff]+|[\p{L}\d]+/gu)].flatMap(([word]) => /[\u3400-\u9fff]/.test(word) && word.length > 2 ? Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2)) : [word]);
+const hurry = /[尽儘]快|[马馬]上|急|[赶趕]|早点|早點|立刻|\d\s*(?:个|個)?[天周週月]|[一二两兩三四五六七八九十下这這本](?:个|個)?[周週月]|月底|截止|soon|asap|hurry|urgent|quick|right away|now\b|days?\b|weeks?\b|months?\b|before|by (?:the|next)|janu|febr|march|april|may\b|june|july|augu|sept|octo|nove|dece|vite|rapide|jours?\b|semaine|mois|avant|janvier|février|mars\b|pronto|rápid|urge|días?\b|semana|mes(?:es)?\b|antes|enero|febrero|marzo|cuanto antes/i;
 /** Whether words that are given as somebody's own are in the main theirs. A wish with an invented reason is an invented wish. */
 export function quotes(said: string, own: string) { const all = pieces(said), low = own.normalize("NFKC").toLowerCase(); return all.length > 0 && all.filter(piece => low.includes(piece)).length / all.length >= .6; }
 /** Words with which somebody says that stairs are not possible for them. */
@@ -93,7 +94,7 @@ const upstairs = /lift|elevator|hiss|ascen|step.?free|stairs|wheelchair|walker|c
  * or take the living room that some places count and others do not. What only follows from their life is a wish.
  */
 export function saidSo(change: Change, own: string): boolean {
-  if (change.do === "aim") return quotes(change.aim.said, own);
+  if (change.do === "aim") return quotes(change.aim.said, own) && (change.aim.id !== "soon" || hurry.test(own));
   if (change.do !== "must" && change.do !== "budget") return true;
   const spelled = (text: string) => [...numbersIn(text), ...[...text.toLowerCase().matchAll(/[一二两兩三四五六]|\p{Script=Latin}+/gu)].flatMap(m => counted[m[0]] ?? [])];
   const said = spelled(own), has = (n: number | undefined, off = 0, among = said) => n == null || among.some(s => Math.abs(s - n) <= off + n * 1e-6);
@@ -143,6 +144,9 @@ const elsewhere = /另|其他|其它|第[二三][套间間]|前者|后者|後者
 const digits = String.raw`(?<![\p{L}\d])(?:\d{1,3}(?:[ ,.\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?!\d)`, amount = new RegExp(String.raw`[$€]\s?${digits}|${digits}\s?[k万千]?\s?(?:[$€]|(?:kr|sek|cad|usd|eur|euros?|couronnes?|coronas?|kronor|dollars?|dólares)\b|克朗|欧元|歐元|加元|美元)`, "giu");
 /** The sums of money in a text. "270 sq ft" is in the facts, and "$270 less" still is not. */
 const sums = (text: string) => [...text.normalize("NFKC").matchAll(amount)].flatMap(m => numbersIn(m[0].replace(/[$€]/g, " ")));
+/** "Two of them have a second bedroom", and "the only one": counts that have to come from the facts. */
+const partOf = /(?:其中(?:只)?(?:有)?\s*|\bdont\s+|\bof (?:which|them|those),?\s+|\bde (?:las|los) que\s+)(\d+|[一二两兩三四五六七八九]|une?|deux|trois|one|two|three|una?|dos|tres)(?![\p{L}\d])(?!\s*(?:分|min|%|公|米|k))/iu, only = /唯一|\bonly (?:one|home|flat|apartment|place|option)\b|\bseule?s? (?:logement|appartement|option|choix)\b|\búnic[ao]s?\b/i;
+const small: Record<string, number> = { 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, un: 1, une: 1, deux: 2, trois: 3, one: 1, two: 2, three: 3, una: 1, dos: 2, tres: 3 }, countKeys = /^(?:homesThatFit|homesNow|homesByRooms|homesThatAskLittleOrNoWaiting|howMany|rulesOut)$/;
 /** What a sentence says about the last day, in days from today. */
 const closing = /截止|报名|報名|deadline|clos(?:es|ing)|apply by|ferme|clôtur|candidature|cierra|plazo|solicitud/i, dayWords: [RegExp, number][] = [[/今天|今日|\btoday\b|aujourd[’']hui|\bhoy\b/i, 0], [/明天|明日|\btomorrow\b|\bdemain\b|\bmañana\b/i, 1], [/后天|後天|day after tomorrow|après-demain|pasado mañana/i, 2]];
 const noStairs = /(?:不用|不必|无需|無需|不需要|没有|沒有|免)(?:再)?(?:爬|走)?[楼樓]梯|no stairs|without (?:any )?stairs|sans escaliers?|pas d[’']escaliers?|sin escaleras/i, inFloors = /[一二两兩三四五六七八九十\d]\s?[楼樓](?![梯上下层層])/;
@@ -157,7 +161,8 @@ const plain = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").toLo
  */
 export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => number | undefined = () => undefined) {
   const names = new Map(homes.map(h => [h.id, plain(h.title)])), titles = [...new Set(names.values())], about = new Map<string, string>();
-  let common = "", all = "", person = "";
+  let common = "", all = "", person = ""; const counts = new Set<number>();
+  const count = (value: unknown): void => { if (typeof value === "number") counts.add(value); else if (value && typeof value === "object") Object.values(value).forEach(count); };
   const add = (title: string, text: string) => about.set(title, `${about.get(title) ?? ""}\n${text}`);
   /** The homes a text names, in full or by the street alone when that street is among those the model got. */
   const named = (text: string) => {
@@ -166,7 +171,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
   };
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) add(title, JSON.stringify(value)); else Object.values(value).forEach(walk); }
+    else if (value && typeof value === "object") { const title = names.get((value as { id?: string }).id ?? ""); if (title) add(title, JSON.stringify(value)); else for (const [key, inside] of Object.entries(value)) { if (countKeys.test(key)) count(inside); walk(inside); } }
     else if (typeof value === "string") { let last: string[] = []; for (const part of value.split(/(?<=[。！？!?\n])|(?<=[.])\s/)) { const here = named(part); if (here.length) last = here; if (last.length) for (const title of last) add(title, part); else common += `\n${part}`; } }
     else if (value != null) common += `\n${value}`;
   };
@@ -186,6 +191,7 @@ export function ledger(homes: Home[], lang?: Lang, daysLeft: (home: Home) => num
         if (!ok || /[?？]["”’」』»)）]*\s*$/.test(text)) return ok;
         const them = who.length && !several ? homes.filter(h => who.includes(names.get(h.id)!)) : [], day = closing.test(text) ? dayWords.findLast(([word]) => word.test(text))?.[1] : undefined;
         if (comparesBlindly(text)) return false;
+        const part = partOf.exec(text)?.[1].toLowerCase(); if (part && !counts.has(small[part] ?? Number(part)) || only.test(text) && !counts.has(1)) return false;
         if (them.length && (noStairs.test(text) && !them.some(h => h.floor === 0 || h.features.lift) || inFloors.test(text) && them.every(h => h.floor != null) || day != null && !them.some(h => daysLeft(h) === day))) return false;
         if (here.length) last = here; return true;
       };

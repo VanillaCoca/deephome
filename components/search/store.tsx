@@ -58,7 +58,7 @@ function decisionOf(brief: Brief, { homes, market }: Loaded, lang: Lang) {
   return known.get(key)!;
 }
 /** What the adviser reads of the turns before this one. A sentence with an income in it, or a wish nobody should act on, stays in the browser. */
-export const historyOf = (turns: Turn[]) => turns.flatMap(turn => turn.kind === "reply" ? [{ role: "assistant", text: turn.reply.text }] : turn.kind === "said" && !statesIncome(turn.text) && !isUnfair(turn.text) ? [{ role: "user", text: turn.text }] : []).slice(-12);
+export const historyOf = (turns: Turn[]) => turns.flatMap(turn => turn.kind === "reply" ? [{ role: "assistant", text: turn.reply.text, ...(turn.advice?.homes.length ? { homes: turn.advice.homes.map(h => h.id) } : {}) }] : turn.kind === "said" && !statesIncome(turn.text) && !isUnfair(turn.text) ? [{ role: "user", text: turn.text }] : []).slice(-12);
 const summaryOf = (decision: Decision, label: string, { byId }: Loaded): Version["summary"] => ({ homes: decision.ranked.length, best: decision.picks[0]?.id, from: decision.ranked.length ? Math.min(...decision.ranked.map(r => decision.brief.tenure === "buy" ? byId.get(r.id)?.price ?? Infinity : r.cost.total)) : undefined, label });
 
 /** A new search, for homes to rent or to buy: what somebody chose, else what there is. */

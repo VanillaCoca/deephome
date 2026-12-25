@@ -167,7 +167,7 @@ test("vague numbers, dashes and a lift nobody asked for do not get through", asy
   const none = { do: "must", must: { key: "queue", years: 0, said: "" } } as const; for (const own of ["zéro année d’attente", "I never registered", "没排过队"]) assert.ok(saidSo(none, own), own); assert.ok(!saidSo(none, "a quiet home"));
 });
 test("a wish needs the person's own words", () => {
-  const wish = (said: string) => ({ do: "aim", aim: { id: "soon", weight: .7, said } }) as const, own = "我上夜班，白天总被吵醒，预算一万二";
+  const wish = (said: string, id: "quiet" | "soon" = "quiet") => ({ do: "aim", aim: { id, weight: .7, said } }) as const, own = "我上夜班，白天总被吵醒，预算一万二";
   assert.ok(saidSo(wish("白天总被吵醒"), own)); assert.ok(!saidSo(wish("上夜班，白天总被吵醒，需要尽快找到安静的地方"), own)); assert.ok(!saidSo(wish(""), own));
   assert.ok(saidSo(wish("my mother cannot manage stairs"), "I move with my mother. She cannot manage stairs any more.")); assert.ok(!saidSo(wish("needs to move quickly"), "I work nights"));
 });
@@ -185,3 +185,26 @@ test("homes that are only for some households are named and not denied", async (
   assert.match(facts, /"homesThatFit":0/); assert.match(facts, /"onlyForSomeHouseholds":\{"howMany":2/); assert.match(facts, /"incomeLimits":\["1 people: up to 300/);
 });
 test("sixty minutes are not one of anything", () => { const trip = { do: "must", must: { key: "commute", to: market.places[0], minutes: 60, said: "" } } as const; assert.ok(!saidSo(trip, "哪一間晚上睡得著？")); assert.ok(saidSo(trip, "一小时以内到 KTH")); });
+test("being in a hurry has to be said", () => {
+  const soon = (said: string) => ({ do: "aim", aim: { id: "soon", weight: .7, said } }) as const;
+  assert.ok(!saidSo(soon("直接给我三套"), "别问了，直接给我三套。我上夜班，白天要睡觉")); assert.ok(saidSo(soon("三月要出生"), "宝宝三月要出生了")); assert.ok(saidSo(soon("avoir quitté l’appartement dans un mois"), "Je dois avoir quitté l’appartement dans un mois"));
+});
+test("counts and 'the only one' come from the facts", () => {
+  const book = ledger(homes, "fr"); book.note({ homesThatFit: 122, homesByRooms: { "1 rooms": 77, "2 rooms": 45 }, homes: [{ id: "h0", name: "Street 0", given: "2 à 7 ans" }] }); const says = (text: string) => book.reader()(text);
+  assert.ok(!says("Il y a 122 logements, dont deux avec une chambre séparée.")); assert.ok(says("Il y a 122 logements, dont 45 avec deux pièces.")); assert.ok(!says("Seul logement dans le budget avec une chambre."));
+});
+const twins = [{ ...homes[0], id: "t1", title: "Briggen 4", price: 5000 }, { ...homes[1], id: "t2", title: "Briggen 4", price: 9000 }, ...homes] as Home[];
+test("a home is known by its card, because an address can have several flats", async () => {
+  const ask = async (home?: string) => { const calls: any[] = []; await run("Where is Briggen 4?", deps(fake([calm], calls), { load: async () => ({ market, homes: twins }) }), { brief: { ...startBrief(market), budget: { amount: 100, said: "100" } }, history: [{ role: "user", text: "Hello" }, { role: "assistant", text: "Look at Briggen 4.", ...(home ? { homes: [home] } : {}) }] }); return /<homes_mentioned_before>(.*?)<\/homes_mentioned_before>/s.exec(calls[0].messages.at(-1).content)![1]; };
+  const known = await ask("t1"); assert.match(known, /"id":"t1"/); assert.doesNotMatch(known, /"id":"t2"|sameAddress/);
+  const unknown = await ask(); assert.match(unknown, /"id":"t1"/); assert.match(unknown, /"id":"t2"/); assert.match(unknown, /2 homes are listed at this address/);
+});
+test("a card always has a reason, and a hidden home has no card", async () => {
+  const quiet = homes.map((h, i) => ({ ...h, place: { noise: { level: i / 6, road: { name: "Road", metres: 100 * (6 - i) } } } })) as unknown as Home[];
+  const r = await run("quiet, under 9 100 kr", deps(fake([{ say: calm, use: [["show", { homes: [{ id: "h0", why: "4321 m from any road" }, { id: "h1", why: "" }, { id: "h5", why: "x" }] }]] }]), { load: async () => ({ market, homes: quiet }) }));
+  assert.deepEqual(r.advice?.homes.map(h => h.id), ["h0", "h1"]); for (const h of r.advice!.homes) { assert.ok(h.why, h.id); assert.doesNotMatch(h.why, /4321/); }
+});
+test("what a limit hides is shown to the adviser", async () => {
+  const calls: any[] = []; await run("feng shui", deps(fake([calm], calls)), { brief: { ...startBrief(market), musts: [{ key: "size", min: 44, said: "44 m²" }] } });
+  assert.match(calls[0].messages.at(-1).content, /"rulesOut":4.*"forInstance":\[\{"id":"h/s);
+});
