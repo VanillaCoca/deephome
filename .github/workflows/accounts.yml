@@ -1,0 +1,16 @@
+name: Check accounts
+on:
+  schedule:
+    # A free database pauses after a week with too few questions, and then nobody can sign in. A few a day keep it awake.
+    - cron: '41 1,7,13,19 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # It fails when the accounts are away, so that somebody hears of it.
+      - run: curl --fail-with-body --silent --show-error --max-time 30 --retry 4 --retry-delay 20 --retry-all-errors https://app.deephome.ca/api/health
