@@ -1,6 +1,6 @@
 import { closesAt, decide, marketName, money, startBrief } from "@/src/engine";
 import { stateName } from "@/src/engine/states";
-import type { Home, Market, Tenure } from "@/src/engine/types";
+import type { Home, Market, Ranked, Tenure } from "@/src/engine/types";
 import { countryOf, isChinese, numbers, type Lang } from "@/src/i18n";
 import { spaced } from "@/src/i18n/say";
 import { messages } from "@/src/messages";
@@ -24,6 +24,8 @@ export function priceLine(home: Home, total: number, market: Market, lang: Lang)
   const t = messages[lang]; if (home.tenure === "rent" || home.price == null) return { main: money(total, market), unit: t.stage.perMonth };
   return { main: money(home.price, market), unit: "", month: total > 0 ? t.kind.monthly(money(total, market)) : undefined };
 }
+/** What stands behind the month of a home to rent, when it is more than the rent: the rent, fees, a transit pass. */
+export const monthOf = (home: Home, { parts }: Ranked["cost"], market: Market, lang: Lang) => home.tenure === "rent" && home.price != null && parts.length > 1 ? parts.map(part => messages[lang].saved.part(part.label, money(part.amount, market), part.estimate)) : [];
 /** What a home costs, the way the search counts it. A home for sale is shown by its asking price. */
 export function costOf(home: Home, market: Market, lang: Lang) {
   const t = messages[lang].saved;

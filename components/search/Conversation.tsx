@@ -5,9 +5,9 @@ import { AgentThinking } from "@/components/application/agent-thinking/agent-thi
 import { LogRow, useLogMotion } from "@/components/application/agent-log/agent-log";
 import { StreamText } from "@/components/beautiful/StreamText";
 import { Button } from "@/components/base/buttons/button";
-import { priceLine } from "@/components/pages/facts";
+import { monthOf, priceLine } from "@/components/pages/facts";
 import { useText } from "@/components/preferences/Language";
-import { givenOut, homeFacts, money } from "@/src/engine";
+import { costOf, givenOut, homeFacts, money } from "@/src/engine";
 import type { Home, Plans } from "@/src/engine/types";
 import { cx } from "@/utils/cx";
 import { hasPhoto, NoPicture, Photo } from "./Photo";
@@ -26,10 +26,11 @@ const Thumb = ({ home, plans }: { home: Home; plans?: Plans }) => <Photo home={h
 export function Suggestions({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
   const { place, openHome } = useSearch(), { draftPlace, drafted } = useTalk(), { setOpen } = usePanel(), t = useText(), here = [draftPlace, place].find(p => p?.market.id === turn.market), plans = usePlans(here?.market.id ?? turn.market!);
   const homes = turn.advice?.homes.flatMap(({ id, why }) => { const home = here?.byId.get(id); return home ? [{ home, why }] : []; }) ?? []; if (!homes.length) return null;
-  return <ul className="mt-3 grid grid-cols-1 gap-2">{homes.map(({ home, why }) => { const cost = drafted?.ranked.find(r => r.id === home.id)?.cost.total ?? home.price; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
+  return <ul className="mt-3 grid grid-cols-1 gap-2">{homes.map(({ home, why }) => { const cost = home.price == null ? undefined : costOf(home, here!.market, drafted?.brief.goTo, t.lang), month = cost ? monthOf(home, cost, here!.market, t.lang) : []; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
     className="condense flex w-full cursor-pointer items-start gap-3 rounded-[20px] border border-border-button-default bg-background-primary-default p-2 pe-3.5 text-start outline-none transition-colors duration-150 hover:border-border-button-active focus-visible:ring-2 focus-visible:ring-border-focus-ring">
     {pictured(home) && <span className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"><Thumb home={home} plans={plans}/></span>}
-    <span className={cx("min-w-0 flex-1 py-0.5", !pictured(home) && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost != null && <span className="shrink-0 tabular-nums">{priceLine(home, cost, here!.market, t.lang).main}</span>}</span>
+    <span className={cx("min-w-0 flex-1 py-0.5", !pictured(home) && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost && <span className="shrink-0 tabular-nums">{priceLine(home, cost.total, here!.market, t.lang).main}</span>}</span>
+      {month.length > 0 && <span className="block text-caption-1-regular text-pretty text-text-tertiary tabular-nums">{t.list(month)}</span>}
       <span className="block truncate text-caption-1-regular text-text-tertiary">{t.list([home.area, ...homeFacts(home, here!.market, t.lang)])}</span>{!here!.market.sample && <span className="block text-caption-1-regular text-text-tertiary">{t.list(givenOut(home, here!.market, t.lang))}</span>}{why && <span className="mt-1 block text-body-regular text-pretty text-text-secondary">{why}</span>}</span></button></li>; })}</ul>;
 }
 /** Answers to the adviser's question that can be tapped. Writing something else is always possible. */
