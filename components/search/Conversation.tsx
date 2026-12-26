@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { RiCheckLine, RiHistoryLine } from "@remixicon/react";
 import { AgentThinking } from "@/components/application/agent-thinking/agent-thinking";
 import { LogRow, useLogMotion } from "@/components/application/agent-log/agent-log";
@@ -24,13 +24,13 @@ const pictured = (home: Home) => Boolean(home.plan) || hasPhoto(home);
 const Thumb = ({ home, plans }: { home: Home; plans?: Plans }) => <Photo home={home} size="small">{home.plan ? <PlanOf home={home} plans={plans} view={110}/> : <NoPicture/>}</Photo>;
 /** The homes the adviser stands behind, each with its reason in terms of what somebody said. */
 export function Suggestions({ turn }: { turn: Extract<Turn, { kind: "reply" }> }) {
-  const { place, openHome } = useSearch(), { draftPlace, drafted } = useTalk(), { setOpen } = usePanel(), t = useText(), here = [draftPlace, place].find(p => p?.market.id === turn.market), plans = usePlans(here?.market.id ?? turn.market!);
+  const { place, openHome } = useSearch(), { draftPlace, drafted } = useTalk(), { setOpen } = usePanel(), t = useText(), here = [draftPlace, place].find(p => p?.market.id === turn.market), plans = usePlans(here?.market.id ?? turn.market!), between = t.list(["", ""]);
   const homes = turn.advice?.homes.flatMap(({ id, why }) => { const home = here?.byId.get(id); return home ? [{ home, why }] : []; }) ?? []; if (!homes.length) return null;
   return <ul className="mt-3 grid grid-cols-1 gap-2">{homes.map(({ home, why }) => { const cost = home.price == null ? undefined : costOf(home, here!.market, drafted?.brief.goTo, t.lang), month = cost ? monthOf(home, cost, here!.market, t.lang) : []; return <li key={home.id}><button type="button" onClick={() => { setOpen(false); openHome(home.id); }}
     className="condense flex w-full cursor-pointer items-start gap-3 rounded-[20px] border border-border-button-default bg-background-primary-default p-2 pe-3.5 text-start outline-none transition-colors duration-150 hover:border-border-button-active focus-visible:ring-2 focus-visible:ring-border-focus-ring">
     {pictured(home) && <span className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"><Thumb home={home} plans={plans}/></span>}
     <span className={cx("min-w-0 flex-1 py-0.5", !pictured(home) && "ps-2")}><span className="flex items-baseline justify-between gap-3 text-body-medium text-text-primary"><span className="truncate">{home.title}</span>{cost && <span className="shrink-0 tabular-nums">{priceLine(home, cost.total, here!.market, t.lang).main}</span>}</span>
-      {month.length > 0 && <span className="block text-caption-1-regular text-pretty text-text-tertiary tabular-nums">{t.list(month)}</span>}
+      {month.length > 0 && <span className="block text-caption-1-regular text-pretty text-text-tertiary tabular-nums">{month.map((part, i) => <Fragment key={part}><span className="inline-block">{i < month.length - 1 ? part + between.trimEnd() : part}</span>{i < month.length - 1 && between.endsWith(" ") && " "}</Fragment>)}</span>}
       <span className="block truncate text-caption-1-regular text-text-tertiary">{t.list([home.area, ...homeFacts(home, here!.market, t.lang)])}</span>{!here!.market.sample && <span className="block text-caption-1-regular text-text-tertiary">{t.list(givenOut(home, here!.market, t.lang))}</span>}{why && <span className="mt-1 block text-body-regular text-pretty text-text-secondary">{why}</span>}</span></button></li>; })}</ul>;
 }
 /** Answers to the adviser's question that can be tapped. Writing something else is always possible. */
