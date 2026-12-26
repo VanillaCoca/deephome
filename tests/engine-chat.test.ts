@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { startBrief, type ChatEvent, type Home, type Market } from "../src/engine";
 import { sentences } from "../src/web/adviser";
 import { framesOf, piecesOf, type Block, type Piece } from "../src/web/bedrock";
-import { asksYears, briefFrom, changesFrom, comparesBlindly, doubtsSchool, ledger, numbersIn, otherSchools, saidSo, showsMachine, sound, theirSchool } from "../src/web/checks";
+import { asksYears, briefFrom, changesFrom, comparesBlindly, doubtsSchool, ledger, numbersIn, otherSchools, saidSo, showsMachine, sound, theirSchool, withoutGuess } from "../src/web/checks";
 import { allowed, converse, type Chat, type Deps } from "../src/web/engineModel";
 
 const market: Market = {
@@ -276,4 +276,12 @@ test("rooms are those of the home, and money in Chinese is the money of the plac
   for (const text of ["Street 0 有四个房间，其中三个是卧室。", "Street 0，三间卧室。", "Street 0 a quatre pièces, dont trois chambres.", "Street 0 多出一个能关门的房间。"]) assert.ok(says(text), text);
   assert.ok(says("Street 0 has 4 bedrooms.", "bedrooms")); assert.ok(!says("Street 0 has 3 bedrooms.", "bedrooms"));
   const r = await run("风水", deps(fake([{ say: "Street 5 月租 10 500 元。", use: [["show", { homes: [{ id: "h5", why: "租金 10 500 元" }] }]] }])), { lang: "zh-Hans" }); assert.match(r.text, /10\D500 ?克朗/); assert.match(r.advice!.homes[0].why, /克朗/);
+});
+test("nobody is taken for a man or a woman who has not said so", async () => {
+  assert.equal(withoutGuess("两人，男方和女朋友", "我和女朋友想租房"), "两人"); assert.equal(withoutGuess("两人，男方写信，女友在家办公", "我和女朋友，她在家办公"), "两人，女友在家办公"); assert.equal(withoutGuess("两人（男方和女友）", "我和女朋友"), "两人");
+  assert.equal(withoutGuess("A man and his wife, one child", "my wife and I have a child"), "one child"); assert.equal(withoutGuess("Un homme et sa copine", "ma copine et moi"), "");
+  for (const [line, own] of [["本人和女朋友", "我和女朋友"], ["一家三口，有子女", "我们有一个孩子"], ["Her husband works nights", "I am a woman and my husband works nights"], ["Manhattan, two people", "two of us"], ["两人，妻子怀孕", "我老婆怀孕了"], ["Vive con su novia", "vivo con mi novia"]]) assert.equal(withoutGuess(line, own), line);
+  const shown = { use: [["show", { answers: ["安静"], learned: { household: "两人，男方和女朋友", daily: "女朋友在家办公" } }]] as [string, unknown][] }, calls: any[] = [];
+  const r = await run("风水，我和女朋友", deps(fake([{ say: "白天吵不吵？", ...shown }], calls)), { lang: "zh-Hans" }); assert.deepEqual(r.advice!.profile, { household: "两人", daily: "女朋友在家办公" });
+  assert.match(calls[0].system[0].text, /man or a woman/);
 });

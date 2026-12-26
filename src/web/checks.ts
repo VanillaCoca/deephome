@@ -190,6 +190,17 @@ export function doubtsSchool(text: string, place: Place, others: string[]): "aga
   if (asking.test(text) ? named || schooling.test(text) && there && /vraiment|\bbien\b|really|actually|realmente|de verdad|真的|[确確][实實]|是不是|是否/i.test(text) : (named || schooling.test(text) && there) && /savoir si|vérifier si|whether|saber si|是否|[还還]是/i.test(text)) return "again";
   return named && /^[\s"“«¿¡]*(?:yes|oui|sí|是的|[对對没沒][错錯]?[，,。]|就是)/i.test(text) ? "wrong" : undefined;
 }
+const alone = (words: string) => `(?<!\\p{L})(?:${words})(?!\\p{L})`;
+/** Words that say whether somebody is a man or a woman. Children and couples are not meant, so 子女 and 女儿 stand. */
+const sexes = [
+  new RegExp(`${alone("man|men|male|husband|boyfriend|he|him|his|homme|mari|copain|hombre|var[oó]n|marido|novio")}|男(?![女孩])|丈夫|老公|先生`, "iu"),
+  new RegExp(`${alone("woman|women|female|wife|girlfriend|she|her|hers|femme|[ée]pouse|copine|mujer|esposa|novia")}|(?<![子儿兒男])女(?![儿兒孩])|她|妻子|老婆|太太`, "iu"),
+];
+/** A line about somebody without the parts that call them a man or a woman when their own words did not. "Me and my girlfriend" does not say who "me" is. */
+export function withoutGuess(line: string, own: string) {
+  const guess = (part: string) => sexes.some(sex => sex.test(part) && !sex.test(own)); if (!guess(line)) return line;
+  return line.replace(/\s*[（(][^（()）]*[）)]/g, part => guess(part) ? "" : part).split(/(?<=[，；;。])|(?<=[,.])\s+/).filter(part => !guess(part)).join(" ").replace(/(?<=[，；。]) /g, "").replace(/[，,；;。.\s]+$/, "");
+}
 /**
  * Keeps what was given apart by home, so that a queue, a price or a street of one home is never told about another one.
  * `note` takes everything the model gets. `holds` checks a sentence against the home it is about: the one it names, or
